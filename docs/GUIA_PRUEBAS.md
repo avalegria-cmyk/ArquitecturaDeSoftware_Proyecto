@@ -10,7 +10,8 @@ Requisitos: Git, Docker Desktop, Node.js 24 y Postman.
 git clone https://github.com/avalegria-cmyk/ArquitecturaDeSoftware_Proyecto.git
 cd ArquitecturaDeSoftware_Proyecto
 git checkout test
-git checkout -b test/integracion
+# No puede llamarse test/... porque ya existe la rama test
+git checkout -b test-integracion
 ```
 
 Para traer lo último de `develop` a tu rama de pruebas:
@@ -26,6 +27,16 @@ node docker/setup-env.mjs
 docker compose up --build -d
 docker compose --profile migracion run --rm migracion
 ```
+
+> **En Windows:** el repositorio fuerza saltos de línea LF en los scripts de las bases (`.gitattributes`). Si clonaste antes de esa corrección y `postgres` o `mysql` no arrancan, actualiza los archivos y borra los volúmenes a medio crear:
+>
+> ```powershell
+> git pull
+> Remove-Item docker\postgres\01-bases.sh, docker\mysql\01-bases.sh
+> git checkout -- docker
+> docker compose --profile migracion down -v
+> docker compose up --build -d
+> ```
 
 La primera construcción tarda varios minutos. Para comprobar que todo arrancó, abre [localhost:3000/api/health](http://localhost:3000/api/health): los 7 servicios deben decir `ok`.
 
@@ -81,10 +92,10 @@ Sirven para mostrar las características de los microservicios que vimos en las 
    ```sh
    git add .
    git commit -m "Pruebas de integración de los microservicios"
-   git push -u origin test/integracion
+   git push -u origin test-integracion
    ```
 
-3. En GitHub, abre un **Pull Request** de `test/integracion` hacia `test`. Revisa los cambios, comenta y aprueba (**Review changes → Approve**) antes del merge.
+3. En GitHub, abre un **Pull Request** de `test-integracion` hacia `test`. Revisa los cambios, comenta y aprueba (**Review changes → Approve**) antes del merge.
 4. Cuando `test` esté aprobado, abre el Pull Request de `test` hacia `main`.
 
 GitHub Actions ejecuta en cada push las pruebas de los 9 componentes (frontend, gateway y 7 servicios). Revisa en la pestaña **Actions** que estén en verde antes de aprobar.
