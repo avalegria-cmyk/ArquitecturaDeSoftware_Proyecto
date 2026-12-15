@@ -42,7 +42,7 @@ public class SeguridadFilter implements GlobalFilter, Ordered {
 	private static final Set<String> CABECERAS_INTERNAS = Set.of(
 			"X-User-Id", "X-User-Role", "X-User-Name", "X-User-Email", "X-Internal-Token");
 
-	private final WebClient http = WebClient.create();
+	private final WebClient http;
 	private final Map<String, Cubeta> intentos = new ConcurrentHashMap<>();
 	private final String authUrl;
 	private final String internalToken;
@@ -51,7 +51,9 @@ public class SeguridadFilter implements GlobalFilter, Ordered {
 	public SeguridadFilter(
 			@Value("${uniequipos.auth-url:}") String authUrl,
 			@Value("${uniequipos.internal-token}") String internalToken,
-			@Value("${uniequipos.app-origin:http://localhost:8088}") String appOrigin) {
+			@Value("${uniequipos.app-origin:http://localhost:8088}") String appOrigin,
+			WebClient webClientInterno) {
+		this.http = webClientInterno;
 		this.authUrl = authUrl;
 		this.internalToken = internalToken;
 		this.appOrigin = appOrigin;

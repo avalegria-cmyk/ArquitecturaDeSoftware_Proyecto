@@ -28,10 +28,11 @@ public class SaludController {
 	public record Servicios(Map<String, String> servicios) {
 	}
 
-	private final WebClient http = WebClient.create();
+	private final WebClient http;
 	private final Map<String, String> servicios;
 
-	public SaludController(Servicios config) {
+	public SaludController(Servicios config, WebClient webClientInterno) {
+		this.http = webClientInterno;
 		this.servicios = new TreeMap<>(config.servicios());
 	}
 
