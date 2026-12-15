@@ -23,8 +23,15 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: '21', cache: maven }
-      # Reintenta las descargas de Maven Central si la red falla.
-      - run: mvn -B package -Daether.connector.http.retryHandler.count=5 -Daether.connector.requestTimeout=60000
+      # Maven Central a veces corta la descarga de dependencias: se reintenta la compilación hasta 3 veces.
+      - name: Compilar y probar (con reintentos)
+        run: |
+          for intento in 1 2 3; do
+            mvn -B package -Daether.connector.http.retryHandler.count=5 -Daether.connector.requestTimeout=60000 && exit 0
+            echo "Intento $intento falló; reintentando en 15 s"
+            sleep 15
+          done
+          exit 1
 
   identidad:
     name: Identidad (PHP)
