@@ -1,0 +1,196 @@
+openapi: 3.1.0
+info:
+  title: UniEquipos · Préstamos
+  version: 1.0.0
+  description: |
+    Microservicio de **Préstamos** (Rust + Axum + PostgreSQL `prestamos_db`).
+    Inicio y devolución del uso de un equipo con foto de evidencia.
+
+    Es una saga: primero se guarda el préstamo y después Catálogo cambia el estado de la unidad;
+    si Catálogo falla, el préstamo no se confirma y la unidad vuelve a quedar disponible.
+servers:
+  - url: /
+    description: API Gateway a través del frontend (http://localhost:8088)
+  - url: http://localhost:3000
+    description: API Gateway directo
+tags:
+  - name: Préstamos
+security:
+  - cookieSesion: []
+paths:
+  /api/v1/loans:
+    get:
+      tags: [Préstamos]
+      summary: Reservas aceptadas con su préstamo
+      description: El administrador y el encargado ven todas; los demás, solo las suyas.
+      responses:
+        '200':
+          description: Reservas aceptadas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reservations:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        reference: { type: string }
+                        status: { type: string }
+                        loan: { $ref: '#/components/schemas/Prestamo' }
+                  serverNow: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+    post:
+      tags: [Préstamos]
+      summary: Iniciar el uso (crear el préstamo)
+      description: |
+        Solo quien hizo la reserva, dentro de su horario y con las tres aprobaciones.
+        El administrador puede probar el flujo sin esas restricciones.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [reservationId]
+                  properties:
+                    reservationId: { type: integer, minimum: 1, example: 3 }
+                - $ref: '#/components/schemas/Evidencia'
+      responses:
+        '201':
+          description: Préstamo creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Resultado' }
+        '200':
+          description: El préstamo ya existía (reintento)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Resultado' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/loans/{reservationId}:
+    patch:
+      tags: [Préstamos]
+      summary: Registrar la devolución
+      description: Cambia el préstamo a `devuelto`. La unidad pasa a mantenimiento en Catálogo.
+      parameters:
+        - $ref: '#/components/parameters/IdReserva'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [status]
+                  properties:
+                    status: { type: string, enum: [devuelto] }
+                - $ref: '#/components/schemas/Evidencia'
+      responses:
+        '200':
+          description: Devolución registrada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Resultado' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /api/v1/loans/{reservationId}/photos/{phase}:
+    get:
+      tags: [Préstamos]
+      summary: Foto de evidencia
+      description: La ven el solicitante, el docente responsable, el administrador y el encargado.
+      parameters:
+        - $ref: '#/components/parameters/IdReserva'
+        - name: phase
+          in: path
+          required: true
+          schema: { type: string, enum: [inicio, devolucion] }
+      responses:
+        '200':
+          description: Foto JPEG
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: uni_session
+  parameters:
+    IdReserva:
+      name: reservationId
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+  schemas:
+    Evidencia:
+      type: object
+      required: [photo, completeDeviceConfirmed]
+      properties:
+        photo: { type: string, format: byte, description: JPEG en base64, hasta 4 MB, lados entre 480 y 2560 px }
+        completeDeviceConfirmed: { type: boolean, const: true, description: Confirma que se ve el equipo completo y su código }
+    Prestamo:
+      type: [object, 'null']
+      properties:
+        id: { type: integer }
+        startedAt: { type: string, format: date-time }
+        returnedAt: { type: [string, 'null'], format: date-time }
+        startPhotoUrl: { type: string, example: /api/v1/loans/3/photos/inicio }
+        returnPhotoUrl: { type: [string, 'null'] }
+    Resultado:
+      type: object
+      properties:
+        loan:
+          type: object
+          properties:
+            reservationId: { type: integer }
+            state: { type: string, enum: [en_uso, devuelto] }
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+  responses:
+    NoAutorizado:
+      description: Sin sesión válida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Prohibido:
+      description: No es el solicitante o no tiene acceso a la evidencia
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoEncontrado:
+      description: La reserva no existe
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflicto:
+      description: Falta una aprobación, no es el horario, la unidad no está disponible o no se inició el uso
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Invalido:
+      description: Foto o datos no válidos
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoDisponible:
+      description: Reservas o Catálogo no respondieron
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

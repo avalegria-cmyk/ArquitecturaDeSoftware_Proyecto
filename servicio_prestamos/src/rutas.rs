@@ -4,7 +4,7 @@ use std::{collections::HashMap, sync::Arc};
 use axum::{
     Json,
     extract::{Path, Query, State},
-    http::header,
+    http::{StatusCode, header},
     response::IntoResponse,
 };
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -14,7 +14,7 @@ use crate::{
     Estado,
     auth::Usuario,
     db::{self, NuevoPrestamo, Prestamo},
-    error::{Resultado, conflicto, invalido, prohibido},
+    error::{Resultado, conflicto, invalido, no_encontrado, prohibido},
     foto, politica,
 };
 
@@ -32,8 +32,8 @@ fn prestamo_json(p: &Prestamo) -> Value {
         "id": p.id,
         "startedAt": iso(p.started_at),
         "returnedAt": p.returned_at.map(iso),
-        "startPhotoUrl": format!("/api/loans/{}/photos/inicio", p.reservation_id),
-        "returnPhotoUrl": p.returned_at.map(|_| format!("/api/loans/{}/photos/devolucion", p.reservation_id)),
+        "startPhotoUrl": format!("/api/v1/loans/{}/photos/inicio", p.reservation_id),
+        "returnPhotoUrl": p.returned_at.map(|_| format!("/api/v1/loans/{}/photos/devolucion", p.reservation_id)),
     })
 }
 
@@ -41,7 +41,7 @@ pub async fn salud() -> Json<Value> {
     Json(json!({ "status": "ok", "service": "prestamos" }))
 }
 
-/// GET /api/loans: reservas aprobadas (de Reservas) + datos del préstamo (de esta base).
+/// GET /api/v1/loans: reservas aprobadas (de Reservas) + datos del préstamo (de esta base).
 pub async fn listar(State(estado): State<Arc<Estado>>, usuario: Usuario) -> Resultado<Json<Value>> {
     let solicitante = (!usuario.gestiona_equipos()).then_some(usuario.id);
     let mut reservas = estado.clientes.reservas_aceptadas(solicitante).await?;
@@ -55,12 +55,27 @@ pub async fn listar(State(estado): State<Arc<Estado>>, usuario: Usuario) -> Resu
     Ok(Json(json!({ "reservations": reservas, "serverNow": iso(Utc::now()) })))
 }
 
-pub async fn iniciar(State(estado): State<Arc<Estado>>, usuario: Usuario, Json(datos): Json<Value>) -> Resultado<Json<Value>> {
-    registrar(estado, usuario, datos, "inicio").await
+/// POST /api/v1/loans: crea el préstamo (inicio de uso). 201 si es nuevo, 200 si ya existía.
+pub async fn iniciar(State(estado): State<Arc<Estado>>, usuario: Usuario, Json(datos): Json<Value>) -> Resultado<(StatusCode, Json<Value>)> {
+    let respuesta = registrar(estado, usuario, datos, "inicio").await?;
+    let nuevo = respuesta.0["loan"]["created"].as_bool().unwrap_or(false);
+    Ok((if nuevo { StatusCode::CREATED } else { StatusCode::OK }, sin_marca(respuesta)))
 }
 
-pub async fn devolver(State(estado): State<Arc<Estado>>, usuario: Usuario, Json(datos): Json<Value>) -> Resultado<Json<Value>> {
-    registrar(estado, usuario, datos, "devolucion").await
+/// PATCH /api/v1/loans/{reserva} con {"status": "devuelto", ...}: registra la devolución.
+pub async fn devolver(State(estado): State<Arc<Estado>>, usuario: Usuario, Path(reserva): Path<i64>, Json(mut datos): Json<Value>) -> Resultado<Json<Value>> {
+    if datos["status"].as_str() != Some("devuelto") {
+        return Err(invalido("Envía \"status\": \"devuelto\" para registrar la devolución."));
+    }
+    datos["reservationId"] = json!(reserva);
+    Ok(sin_marca(registrar(estado, usuario, datos, "devolucion").await?))
+}
+
+fn sin_marca(mut respuesta: Json<Value>) -> Json<Value> {
+    if let Some(prestamo) = respuesta.0["loan"].as_object_mut() {
+        prestamo.remove("created");
+    }
+    respuesta
 }
 
 /// Inicio o devolución con foto. Es una saga: primero se guarda en esta base,
@@ -73,7 +88,7 @@ async fn registrar(estado: Arc<Estado>, usuario: Usuario, datos: Value, fase: &s
     let bytes = foto::decodificar(texto.trim())?;
     let reserva_id = datos["reservationId"].as_i64().filter(|id| *id > 0).ok_or_else(|| invalido("Selecciona un valor válido para reservationId."))?;
     let evidencia = foto::preparar(bytes)?;
-    let reserva = estado.clientes.reserva(reserva_id).await?.ok_or_else(|| conflicto("La reserva ya no está disponible."))?;
+    let reserva = estado.clientes.reserva(reserva_id).await?.ok_or_else(|| no_encontrado("La reserva no existe."))?;
     politica::verificar_dueno(&usuario, reserva.requester.id)?;
     let prueba_admin = politica::es_prueba_admin(&usuario);
     let ahora = Utc::now();
@@ -141,10 +156,10 @@ async fn registrar(estado: Arc<Estado>, usuario: Usuario, datos: Value, fase: &s
         fondo.eventos.publicar(accion, Some(usuario.id)).await;
     });
     let estado_final = if devuelto.is_some() { "devuelto" } else { "en_uso" };
-    Ok(Json(json!({ "loan": { "reservationId": reserva_id, "state": estado_final } })))
+    Ok(Json(json!({ "loan": { "reservationId": reserva_id, "state": estado_final, "created": devuelto.is_none() } })))
 }
 
-/// GET /api/loans/{reserva}/photos/{fase}
+/// GET /api/v1/loans/{reserva}/photos/{fase}
 pub async fn foto(State(estado): State<Arc<Estado>>, usuario: Usuario, Path((reserva, fase)): Path<(i64, String)>) -> Resultado<impl IntoResponse> {
     if reserva < 1 || !matches!(fase.as_str(), "inicio" | "devolucion") {
         return Err(prohibido("No tienes acceso a esta evidencia."));
