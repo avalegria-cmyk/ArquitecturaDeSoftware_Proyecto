@@ -44,13 +44,21 @@ La primera construcción tarda varios minutos. Para comprobar que todo arrancó,
 
 1. En Postman, importa `docs/postman/UniEquipos-Microservicios.postman_collection.json`.
 2. Abre la colección y elige **Run collection**. Ejecuta todas las carpetas en orden (0 a 7).
-3. Resultado esperado: 47 peticiones y 63 verificaciones en verde.
+3. Resultado esperado: 52 peticiones y 74 verificaciones en verde.
 
 También puedes probar cada ruta desde **Swagger UI** en [localhost:8088/docs](http://localhost:8088/docs/): elige el servicio arriba a la derecha, inicia sesión con `POST /api/v1/auth/session` (*Try it out → Execute*) y luego prueba las demás rutas. Comprueba también que una ruta sin versión, como `/api/equipment`, responda **410**.
 
 La colección recorre el ciclo completo: crea un equipo, lo reserva un estudiante, lo aprueban el docente, el jefe y el encargado, se presta y se devuelve con foto, se revisa en mantenimiento y aparece en el reporte. Al final deshabilita el equipo de prueba. Se puede ejecutar varias veces.
 
 Si haces peticiones a mano a `http://localhost:3000`, todo `POST`, `PUT`, `PATCH` y `DELETE` necesita la cabecera `X-Requested-With: UniEquipos`, y `Content-Type: application/json` cuando lleva cuerpo. Postman guarda la cookie de sesión solo después del login.
+
+### GraphQL
+
+Inicia sesión en la aplicación como administrador o encargado y abre [localhost:8088/api/v1/graphql](http://localhost:8088/api/v1/graphql). Se abre GraphiQL con una consulta de ejemplo: pulsa ▶ y comprueba que en una sola respuesta llegan el equipo, sus préstamos, la reserva y las revisiones. Prueba también:
+
+- Quitar `revisiones` de la consulta: la respuesta ya no las trae (solo llega lo que se pide).
+- `mutation { actualizarEquipo(id: 3, datos: { ubicacion: "Laboratorio 2" }) { codigo ubicacion } }` y luego volver a poner la ubicación original.
+- Con una cuenta de estudiante, la misma consulta debe devolver el error *"Solo administrador y encargado…"*.
 
 ## 3. Pruebas manuales en la aplicación
 

@@ -63,12 +63,33 @@ La API está **orientada a recursos**: las rutas usan sustantivos y la acción l
 | Reservas | `GET`/`POST /api/v1/reservations`, `POST /api/v1/reservations/{id}/decisions`, `GET /api/v1/approvals`, `GET /api/v1/availability` | Reservas |
 | Préstamos | `GET`/`POST /api/v1/loans`, `PATCH /api/v1/loans/{id}`, `GET /api/v1/loans/{id}/photos/{fase}` | Préstamos |
 | Mantenimiento | `GET /api/v1/maintenance`, `GET`/`POST /api/v1/maintenance/reviews`, `GET /api/v1/maintenance/reviews/{id}/photo` | Mantenimiento |
-| Reportes | `GET /api/v1/reports`, `GET /api/v1/reports/excel` | Reportes |
+| Reportes | `GET /api/v1/reports`, `GET /api/v1/reports/excel`, `POST /api/v1/graphql` | Reportes |
 | Tiempo real | `GET /api/v1/events` (SSE) | Notificaciones |
 
 Códigos de respuesta: `200` correcto, `201` recurso creado, `401` sin sesión, `403` sin permiso, `404` recurso inexistente, `409` conflicto de estado (por ejemplo, un horario ocupado), `410` versión retirada, `422` datos no válidos, `429` demasiados intentos y `503` servicio no disponible. Todos los errores tienen la forma `{ "message": "..." }`.
 
 **API-First con OpenAPI.** Cada servicio tiene su contrato `openapi.yaml` (OpenAPI 3.1) junto a su código: es el acuerdo entre frontend, backend y pruebas. **Swagger UI** ([localhost:8088/docs](http://localhost:8088/docs/)) muestra los 8 contratos y permite probar cada ruta con la sesión de la aplicación. La colección de Postman se genera con `docs/postman/generar_coleccion.py`.
+
+### GraphQL
+
+Además de REST, el servicio de Reportes ofrece una API **GraphQL** en un solo endpoint, `/api/v1/graphql`, hecha con Strawberry. El cliente pide exactamente los campos que necesita:
+
+```graphql
+query {
+  equipo(id: 1) {
+    codigo
+    totalPrestamos
+    prestamos { estado reserva { referencia solicitante docente } }
+    revisiones { fecha revisor comentarios }
+  }
+}
+```
+
+- **Schema:** tipos `Equipo`, `Prestamo`, `Reserva`, `Revision`, `EventoBitacora` y el input `EquipoInput`.
+- **Queries:** `equipos(estado)`, `equipo(id)`, `prestamos(soloActivos)`, `bitacora(limite, servicio)`.
+- **Mutations:** `actualizarEquipo(id, datos)` (cambia solo los campos enviados) y `deshabilitarEquipo(id)`.
+- **Resolvers:** cada campo consulta al microservicio dueño del dato **solo si se pidió**. Si la consulta no pide `revisiones`, no se llama a Mantenimiento (evita el *over-fetching*), y en una sola petición se obtienen el equipo, sus préstamos, la reserva y las revisiones (evita el *under-fetching*). Las mutations llaman a la API REST de Catálogo, que aplica sus reglas.
+- **GraphiQL:** abre [localhost:8088/api/v1/graphql](http://localhost:8088/api/v1/graphql) con la sesión iniciada (administrador o encargado) para escribir y probar consultas.
 
 ### Migración con el patrón Strangler
 
@@ -106,6 +127,7 @@ docker compose --profile migracion run --rm migracion
 | [localhost:3000](http://localhost:3000) | API Gateway (Postman) |
 | [localhost:3000/api/v1/health](http://localhost:3000/api/v1/health) | Estado de todos los microservicios |
 | [localhost:8088/docs](http://localhost:8088/docs/) | Swagger UI: documentación y pruebas de la API v1 |
+| [localhost:8088/api/v1/graphql](http://localhost:8088/api/v1/graphql) | GraphiQL: consultas GraphQL (con sesión de administrador o encargado) |
 | [localhost:8089](http://localhost:8089) | phpMyAdmin (MySQL de Identidad y Reportes) |
 | [localhost:15672](http://localhost:15672) | Panel de RabbitMQ (usuario `uniequipos`, clave `RABBITMQ_PASSWORD` del `.env`) |
 
