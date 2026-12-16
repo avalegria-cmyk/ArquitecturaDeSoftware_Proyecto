@@ -78,7 +78,7 @@ Sirven para mostrar las características de los microservicios que vimos en las 
 | Un servicio cae | `docker compose stop reportes` | Reportes responde 503 con mensaje claro y el resto del sistema sigue funcionando |
 | Catálogo cae | `docker compose stop catalogo` | Mis reservas se siguen mostrando con la copia local del equipo |
 | Estado general | abrir `/api/health` con un servicio detenido | `status: degradado` y ese servicio como `caido` |
-| Recuperación | `docker compose start reportes catalogo` | Todo vuelve a funcionar sin reiniciar nada más |
+| Recuperación | `docker compose start reportes catalogo` | Todo vuelve a funcionar sin reiniciar nada más. Las pantallas pueden tardar hasta 15 s: es el Circuit Breaker, que espera ese tiempo antes de volver a probar el servicio |
 | Logs con correlación | `docker compose logs gateway` | Cada petición tiene método, ruta, código, tiempo y `correlacion=` |
 | Mensajes en cola (RabbitMQ) | `docker compose stop reportes`, iniciar sesión varias veces y abrir [localhost:15672](http://localhost:15672) → **Queues** | La cola `reportes.auditoria` acumula los mensajes; al hacer `docker compose start reportes` se vacía y la bitácora queda completa |
 | Broker caído | `docker compose stop rabbitmq` y usar la aplicación | Todo sigue funcionando; los avisos en tiempo real se pausan y vuelven con `docker compose start rabbitmq` |

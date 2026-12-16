@@ -42,6 +42,9 @@ public class SeguridadFilter implements GlobalFilter, Ordered {
 	private static final Set<String> CABECERAS_INTERNAS = Set.of(
 			"X-User-Id", "X-User-Role", "X-User-Name", "X-User-Email", "X-Internal-Token");
 
+	/** Marca interna: Identidad no respondió (se compara por referencia). */
+	private static final Map<String, Object> IDENTIDAD_CAIDA = new java.util.HashMap<>();
+
 	private final WebClient http;
 	private final Map<String, Cubeta> intentos = new ConcurrentHashMap<>();
 	private final String authUrl;
@@ -84,13 +87,18 @@ public class SeguridadFilter implements GlobalFilter, Ordered {
 		} else if (authUrl.isBlank() || PUBLICAS.contains(path) || !path.startsWith("/api/")) {
 			resultado = chain.filter(conIdentidad(exchange, id, null));
 		} else {
-			resultado = verificarSesion(request).flatMap(usuario -> usuario.isEmpty()
-					? json(exchange, HttpStatus.UNAUTHORIZED, "La sesión terminó. Inicia sesión nuevamente.")
-					: chain.filter(conIdentidad(exchange, id, usuario)))
+			// El manejo de error cubre solo la consulta a Identidad. Si después falla el servicio
+			// de destino, ese error lo resuelve su ruta (Circuit Breaker), no este filtro.
+			resultado = verificarSesion(request)
 					.onErrorResume(error -> {
-						log.warn("Servicio de identidad no disponible: {}", error.getMessage());
-						return json(exchange, HttpStatus.SERVICE_UNAVAILABLE, "No se pudo verificar la sesión. Intenta nuevamente.");
-					});
+						log.warn("Servicio de identidad no disponible: {}", error.toString());
+						return Mono.just(IDENTIDAD_CAIDA);
+					})
+					.flatMap(usuario -> usuario == IDENTIDAD_CAIDA
+							? json(exchange, HttpStatus.SERVICE_UNAVAILABLE, "No se pudo verificar la sesión. Intenta nuevamente.")
+							: usuario.isEmpty()
+									? json(exchange, HttpStatus.UNAUTHORIZED, "La sesión terminó. Inicia sesión nuevamente.")
+									: chain.filter(conIdentidad(exchange, id, usuario)));
 		}
 		return resultado.doFinally(señal -> log.info("{} {} -> {} ({} ms) correlacion={}", method, path,
 				exchange.getResponse().getStatusCode(), (System.nanoTime() - inicio) / 1_000_000, id));
@@ -158,6 +166,9 @@ public class SeguridadFilter implements GlobalFilter, Ordered {
 
 	private Mono<Void> json(ServerWebExchange exchange, HttpStatus status, String mensaje) {
 		ServerHttpResponse response = exchange.getResponse();
+		if (response.isCommitted()) {
+			return Mono.empty();
+		}
 		response.setStatusCode(status);
 		response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
 		response.getHeaders().setCacheControl("no-store");
