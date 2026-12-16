@@ -91,6 +91,10 @@ query {
 - **Resolvers:** cada campo consulta al microservicio dueño del dato **solo si se pidió**. Si la consulta no pide `revisiones`, no se llama a Mantenimiento (evita el *over-fetching*), y en una sola petición se obtienen el equipo, sus préstamos, la reserva y las revisiones (evita el *under-fetching*). Las mutations llaman a la API REST de Catálogo, que aplica sus reglas.
 - **GraphiQL:** abre [localhost:8088/api/v1/graphql](http://localhost:8088/api/v1/graphql) con la sesión iniciada (administrador o encargado) para escribir y probar consultas.
 
+### Nube y presupuesto
+
+El análisis de cómo desplegar UniEquipos en **AWS** y en **Azure** está en [docs/NUBE_PRESUPUESTO.md](docs/NUBE_PRESUPUESTO.md): modelos IaaS, PaaS y SaaS, estimación de recursos (medida con `docker stats`), dos escenarios de arquitectura, costo mensual y anual con pago por uso y con compromiso de 1 y 3 años, y CapEx frente a OpEx. En resumen: con una máquina virtual cuesta unos **$69 al mes** en cualquiera de las dos nubes (unos **$47–$49** con compromiso de 1 año); con servicios administrados, **$257** en AWS y **$147** en Azure.
+
 ### Migración con el patrón Strangler
 
 La migración se hizo por fases. En cada fase el gateway dejaba de enviar un módulo al monolito y lo enviaba al servicio nuevo, y el monolito siguió funcionando hasta quedar vacío:
