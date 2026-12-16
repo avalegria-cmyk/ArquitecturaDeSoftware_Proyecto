@@ -87,7 +87,7 @@ func responder(w http.ResponseWriter, status int, cuerpo any) {
 	_ = json.NewEncoder(w).Encode(cuerpo)
 }
 
-// GET /api/events: flujo SSE. El gateway ya validó la sesión y envía X-User-Id.
+// GET /api/v1/events: flujo SSE. El gateway ya validó la sesión y envía X-User-Id.
 func (s *Servidor) eventos(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		responder(w, http.StatusMethodNotAllowed, map[string]string{"message": "Método no permitido."})
@@ -168,7 +168,7 @@ func main() {
 		go consumir(url, s.hub)
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/events", s.eventos)
+	mux.HandleFunc("/api/v1/events", s.eventos)
 	mux.HandleFunc("/internal/events", s.publicar)
 	mux.HandleFunc("/health", s.salud)
 	log.Printf("Servicio de notificaciones escuchando en :%s", puerto)
