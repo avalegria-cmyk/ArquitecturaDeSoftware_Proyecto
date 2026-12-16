@@ -1,6 +1,6 @@
 // Una conexión SSE por sesión de la aplicación; las vistas conservan sus permisos HTTP.
 export function subscribeChanges(onChange, onStatus) {
-  const source = new EventSource("/api/events");
+  const source = new EventSource("/api/v1/events");
   let closed = false;
   source.onopen = () => onStatus("connected");
   const sync = () => {
@@ -19,7 +19,7 @@ export function subscribeChanges(onChange, onStatus) {
     if (closed) return;
     onStatus("reconnecting");
     // EventSource no expone el 401 de una conexión que ya comienza expirada.
-    fetch("/api/auth/me", { credentials: "same-origin" })
+    fetch("/api/v1/users/me", { credentials: "same-origin" })
       .then((response) => {
         if (!closed && response.status === 401) {
           closed = true;

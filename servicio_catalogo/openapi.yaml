@@ -1,0 +1,213 @@
+openapi: 3.1.0
+info:
+  title: UniEquipos · Catálogo
+  version: 1.0.0
+  description: |
+    Microservicio de **Catálogo** (AdonisJS + MongoDB `catalogo_db`).
+    Inventario de equipos, imágenes, códigos automáticos y estado de cada unidad.
+
+    El estado `prestado` lo pone el servicio de Préstamos y `mantenimiento → disponible`
+    lo pone el servicio de Mantenimiento; aquí solo se cambian los demás estados.
+servers:
+  - url: /
+    description: API Gateway a través del frontend (http://localhost:8088)
+  - url: http://localhost:3000
+    description: API Gateway directo
+tags:
+  - name: Equipos
+security:
+  - cookieSesion: []
+paths:
+  /api/v1/equipment:
+    get:
+      tags: [Equipos]
+      summary: Listar equipos
+      responses:
+        '200':
+          description: Catálogo ordenado por código
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipment:
+                    type: array
+                    items: { $ref: '#/components/schemas/Equipo' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+    post:
+      tags: [Equipos]
+      summary: Registrar un equipo
+      description: Solo administrador y encargado. El código (por ejemplo `PRO-002`) se genera según la categoría.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EquipoNuevo' }
+      responses:
+        '201':
+          description: Equipo creado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipment: { $ref: '#/components/schemas/Equipo' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /api/v1/equipment/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdEquipo'
+    get:
+      tags: [Equipos]
+      summary: Consultar un equipo
+      responses:
+        '200':
+          description: Equipo con sus imágenes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipment: { $ref: '#/components/schemas/Equipo' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    put:
+      tags: [Equipos]
+      summary: Modificar un equipo
+      description: Datos, estado e imágenes. Si cambia la categoría se genera un código nuevo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EquipoEdicion' }
+      responses:
+        '200': { $ref: '#/components/responses/Mensaje' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+    delete:
+      tags: [Equipos]
+      summary: Deshabilitar un equipo
+      description: Baja lógica. El equipo queda `deshabilitado` y su historial se conserva.
+      responses:
+        '200': { $ref: '#/components/responses/Mensaje' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /api/v1/equipment-images/{id}:
+    get:
+      tags: [Equipos]
+      summary: Imagen de un equipo
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Imagen JPEG
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: uni_session
+  parameters:
+    IdEquipo:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+  schemas:
+    Estado:
+      type: string
+      enum: [disponible, prestado, mantenimiento, fuera_servicio, deshabilitado]
+    Equipo:
+      type: object
+      properties:
+        id: { type: integer, example: 4 }
+        code: { type: string, example: CAM-001 }
+        name: { type: string, example: Cámara digital }
+        category: { type: string, example: Audiovisuales }
+        status: { $ref: '#/components/schemas/Estado' }
+        location: { type: string, example: Soporte técnico }
+        description: { type: string }
+        images:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              url: { type: string, example: /api/v1/equipment-images/1 }
+    Fotos:
+      type: array
+      maxItems: 5
+      description: Imágenes JPEG en base64 (máximo 4 MB cada una, lados entre 480 y 2560 px)
+      items: { type: string, format: byte }
+    EquipoNuevo:
+      type: object
+      required: [name, category, status, location, description]
+      properties:
+        name: { type: string, maxLength: 120, example: Proyector Epson }
+        category: { type: string, maxLength: 60, example: Proyectores }
+        status: { type: string, enum: [disponible, mantenimiento, fuera_servicio] }
+        location: { type: string, maxLength: 120, example: Laboratorio 1 }
+        description: { type: string, maxLength: 2000, example: Proyector con cable HDMI }
+        photos: { $ref: '#/components/schemas/Fotos' }
+    EquipoEdicion:
+      type: object
+      required: [name, category, status, location, description]
+      properties:
+        name: { type: string, maxLength: 120 }
+        category: { type: string, maxLength: 60 }
+        status: { $ref: '#/components/schemas/Estado' }
+        location: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
+        photos: { $ref: '#/components/schemas/Fotos' }
+        removeImageIds:
+          type: array
+          maxItems: 5
+          items: { type: integer, minimum: 1 }
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+  responses:
+    Mensaje:
+      description: Operación exitosa
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoAutorizado:
+      description: Sin sesión válida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Prohibido:
+      description: El rol no tiene permiso o la regla de estado no lo permite
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoEncontrado:
+      description: El equipo o la imagen no existe
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflicto:
+      description: La unidad cambió mientras se editaba
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Invalido:
+      description: Datos no válidos
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

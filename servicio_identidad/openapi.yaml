@@ -1,0 +1,214 @@
+openapi: 3.1.0
+info:
+  title: UniEquipos · Identidad
+  version: 1.0.0
+  description: |
+    Microservicio de **Identidad** (PHP 8.4 + MySQL `identidad_db`).
+    Inicio y cierre de sesión con JWT en la cookie `uni_session`, contraseñas y usuarios.
+
+    Todas las rutas pasan por el API Gateway. Las peticiones que modifican datos
+    (POST, PUT, PATCH, DELETE) deben enviar la cabecera `X-Requested-With: UniEquipos`;
+    Swagger UI la agrega sola.
+servers:
+  - url: /
+    description: API Gateway a través del frontend (http://localhost:8088)
+  - url: http://localhost:3000
+    description: API Gateway directo
+tags:
+  - name: Sesión
+  - name: Usuarios
+security:
+  - cookieSesion: []
+paths:
+  /api/v1/auth/session:
+    post:
+      tags: [Sesión]
+      summary: Iniciar sesión
+      description: Crea la sesión y la guarda en la cookie `uni_session` (HttpOnly, 1 hora). Máximo 10 intentos por minuto por IP.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, maxLength: 190, example: administrador@demo.uniequipos.test }
+                password: { type: string, maxLength: 200, example: DemoEquipos2026! }
+      responses:
+        '200':
+          description: Sesión iniciada
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: uni_session=<JWT>; Path=/api; HttpOnly; SameSite=Strict
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/Usuario' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '429': { $ref: '#/components/responses/DemasiadosIntentos' }
+    delete:
+      tags: [Sesión]
+      summary: Cerrar sesión
+      description: Revoca la sesión actual y borra la cookie.
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/Mensaje' }
+  /api/v1/users/me:
+    get:
+      tags: [Usuarios]
+      summary: Usuario de la sesión actual
+      responses:
+        '200':
+          description: Usuario autenticado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/Usuario' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+  /api/v1/users/me/password:
+    put:
+      tags: [Usuarios]
+      summary: Cambiar mi contraseña
+      description: Reemplaza la contraseña y cierra todas las sesiones de la cuenta.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, newPassword, confirmation]
+              properties:
+                currentPassword: { type: string }
+                newPassword: { type: string, minLength: 8, description: Entre 8 caracteres y 72 bytes }
+                confirmation: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Mensaje' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '429': { $ref: '#/components/responses/DemasiadosIntentos' }
+  /api/v1/users:
+    get:
+      tags: [Usuarios]
+      summary: Listar usuarios
+      description: Solo el administrador.
+      responses:
+        '200':
+          description: Usuarios del sistema
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items: { $ref: '#/components/schemas/UsuarioAdministrado' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /api/v1/users/{id}/password-resets:
+    post:
+      tags: [Usuarios]
+      summary: Restablecer la contraseña inicial de un usuario
+      description: Solo el administrador. Vuelve a la contraseña inicial y cierra las sesiones de esa cuenta.
+      parameters:
+        - $ref: '#/components/parameters/IdUsuario'
+      responses:
+        '200': { $ref: '#/components/responses/Mensaje' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /api/v1/teachers:
+    get:
+      tags: [Usuarios]
+      summary: Docentes responsables
+      description: Docentes activos que se pueden elegir como responsables de una reserva.
+      responses:
+        '200':
+          description: Docentes activos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  teachers:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer, example: 9 }
+                        name: { type: string, example: KEVIN JAIR CHUQUITARCO VELASCO }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: uni_session
+      description: JWT que se recibe al iniciar sesión. El navegador lo envía solo.
+  parameters:
+    IdUsuario:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+  schemas:
+    Rol:
+      type: string
+      enum: [administrador, encargado, docente, estudiante]
+    Usuario:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        name: { type: string, example: Administración demo }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Rol' }
+    UsuarioAdministrado:
+      allOf:
+        - $ref: '#/components/schemas/Usuario'
+        - type: object
+          properties:
+            active: { type: integer, enum: [0, 1] }
+            canResetPassword: { type: integer, enum: [0, 1] }
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+  responses:
+    Mensaje:
+      description: Operación exitosa
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoAutorizado:
+      description: Sin sesión válida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Prohibido:
+      description: El rol no tiene permiso
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflicto:
+      description: La cuenta cambió mientras se hacía la operación
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Invalido:
+      description: Datos no válidos
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    DemasiadosIntentos:
+      description: Límite de intentos superado (lo aplica el API Gateway)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

@@ -1,0 +1,111 @@
+# Guía de pruebas · UniEquipos Microservicios
+
+Esta guía es para la persona con el rol de **tester**. Su trabajo es comprobar que lo que llega a `develop` funciona, pasarlo a `test`, registrar lo que encuentre y, si todo está bien, aprobar el paso a `main`.
+
+## 1. Preparar el entorno
+
+Requisitos: Git, Docker Desktop, Node.js 24 y Postman.
+
+```sh
+git clone https://github.com/avalegria-cmyk/ArquitecturaDeSoftware_Proyecto.git
+cd ArquitecturaDeSoftware_Proyecto
+git checkout test
+# No puede llamarse test/... porque ya existe la rama test
+git checkout -b test-integracion
+```
+
+Para traer lo último de `develop` a tu rama de pruebas:
+
+```sh
+git merge origin/develop
+```
+
+Levanta el sistema y carga los datos del monolito:
+
+```sh
+node docker/setup-env.mjs
+docker compose up --build -d
+docker compose --profile migracion run --rm migracion
+```
+
+> **En Windows:** el repositorio fuerza saltos de línea LF en los scripts de las bases (`.gitattributes`). Si clonaste antes de esa corrección y `postgres` o `mysql` no arrancan, actualiza los archivos y borra los volúmenes a medio crear:
+>
+> ```powershell
+> git pull
+> Remove-Item docker\postgres\01-bases.sh, docker\mysql\01-bases.sh
+> git checkout -- docker
+> docker compose --profile migracion down -v
+> docker compose up --build -d
+> ```
+
+La primera construcción tarda varios minutos. Para comprobar que todo arrancó, abre [localhost:3000/api/v1/health](http://localhost:3000/api/v1/health): los 7 servicios deben decir `ok`.
+
+## 2. Pruebas automáticas con Postman
+
+1. En Postman, importa `docs/postman/UniEquipos-Microservicios.postman_collection.json`.
+2. Abre la colección y elige **Run collection**. Ejecuta todas las carpetas en orden (0 a 7).
+3. Resultado esperado: 52 peticiones y 74 verificaciones en verde.
+
+También puedes probar cada ruta desde **Swagger UI** en [localhost:8088/docs](http://localhost:8088/docs/): elige el servicio arriba a la derecha, inicia sesión con `POST /api/v1/auth/session` (*Try it out → Execute*) y luego prueba las demás rutas. Comprueba también que una ruta sin versión, como `/api/equipment`, responda **410**.
+
+La colección recorre el ciclo completo: crea un equipo, lo reserva un estudiante, lo aprueban el docente, el jefe y el encargado, se presta y se devuelve con foto, se revisa en mantenimiento y aparece en el reporte. Al final deshabilita el equipo de prueba. Se puede ejecutar varias veces.
+
+Si haces peticiones a mano a `http://localhost:3000`, todo `POST`, `PUT`, `PATCH` y `DELETE` necesita la cabecera `X-Requested-With: UniEquipos`, y `Content-Type: application/json` cuando lleva cuerpo. Postman guarda la cookie de sesión solo después del login.
+
+### GraphQL
+
+Inicia sesión en la aplicación como administrador o encargado y abre [localhost:8088/api/v1/graphql](http://localhost:8088/api/v1/graphql). Se abre GraphiQL con una consulta de ejemplo: pulsa ▶ y comprueba que en una sola respuesta llegan el equipo, sus préstamos, la reserva y las revisiones. Prueba también:
+
+- Quitar `revisiones` de la consulta: la respuesta ya no las trae (solo llega lo que se pide).
+- `mutation { actualizarEquipo(id: 3, datos: { ubicacion: "Laboratorio 2" }) { codigo ubicacion } }` y luego volver a poner la ubicación original.
+- Con una cuenta de estudiante, la misma consulta debe devolver el error *"Solo administrador y encargado…"*.
+
+## 3. Pruebas manuales en la aplicación
+
+Abre [localhost:8088](http://localhost:8088). Las cuentas están en el README.
+
+| # | Rol | Qué probar | Resultado esperado |
+|---|---|---|---|
+| 1 | Estudiante | Iniciar sesión y abrir **Reservas** | Ve solo sus reservas |
+| 2 | Estudiante | Reservar un equipo en un horario futuro | Queda "en revisión", pendiente del docente |
+| 3 | Estudiante | Reservar el mismo equipo en un horario que se cruza | Mensaje de equipo no disponible |
+| 4 | Docente | **Aprobaciones** → aprobar la reserva | Pasa a la fase del jefe de laboratorio |
+| 5 | Administrador | Aprobar como jefe de laboratorio | Pasa a la fase del encargado |
+| 6 | Encargado | Aprobar | Reserva aceptada |
+| 7 | Estudiante | **Préstamos** → iniciar uso con foto (en el horario reservado) | Equipo "En préstamo" en el catálogo |
+| 8 | Estudiante | Devolver con foto | Equipo "En mantenimiento" |
+| 9 | Encargado | **Mantenimiento** → revisión con foto y comentario | Equipo "Disponible" |
+| 10 | Encargado | **Reportes** → exportar Excel | Archivo con 4 hojas |
+| 11 | Administrador | **Catálogo** → crear, editar y deshabilitar un equipo | Cambios visibles sin recargar en otra pestaña (SSE) |
+| 12 | Cualquiera | **Mi perfil** → cambiar contraseña | Cierra la sesión y entra con la nueva clave |
+
+## 4. Pruebas de resiliencia
+
+Sirven para mostrar las características de los microservicios que vimos en las diapositivas.
+
+| Prueba | Comando | Qué debe pasar |
+|---|---|---|
+| Un servicio cae | `docker compose stop reportes` | Reportes responde 503 con mensaje claro y el resto del sistema sigue funcionando |
+| Catálogo cae | `docker compose stop catalogo` | Mis reservas se siguen mostrando con la copia local del equipo |
+| Estado general | abrir `/api/v1/health` con un servicio detenido | `status: degradado` y ese servicio como `caido` |
+| Recuperación | `docker compose start reportes catalogo` | Todo vuelve a funcionar sin reiniciar nada más. Las pantallas pueden tardar hasta 15 s: es el Circuit Breaker, que espera ese tiempo antes de volver a probar el servicio |
+| Logs con correlación | `docker compose logs gateway` | Cada petición tiene método, ruta, código, tiempo y `correlacion=` |
+| Mensajes en cola (RabbitMQ) | `docker compose stop reportes`, iniciar sesión varias veces y abrir [localhost:15672](http://localhost:15672) → **Queues** | La cola `reportes.auditoria` acumula los mensajes; al hacer `docker compose start reportes` se vacía y la bitácora queda completa |
+| Broker caído | `docker compose stop rabbitmq` y usar la aplicación | Todo sigue funcionando; los avisos en tiempo real se pausan y vuelven con `docker compose start rabbitmq` |
+| Despliegue independiente | cambiar un servicio y `docker compose up --build -d reportes` | Solo se reconstruye ese servicio |
+
+## 5. Registrar resultados y aprobar
+
+1. Si algo falla, crea un **Issue** en GitHub con estos datos: servicio, pasos para reproducirlo, resultado esperado y resultado obtenido (con captura o respuesta de Postman).
+2. Si todo pasa, sube tus evidencias (capturas o el reporte de Postman exportado) a tu rama:
+
+   ```sh
+   git add .
+   git commit -m "Pruebas de integración de los microservicios"
+   git push -u origin test-integracion
+   ```
+
+3. En GitHub, abre un **Pull Request** de `test-integracion` hacia `test`. Revisa los cambios, comenta y aprueba (**Review changes → Approve**) antes del merge.
+4. Cuando `test` esté aprobado, abre el Pull Request de `test` hacia `main`.
+
+GitHub Actions ejecuta en cada push las pruebas de los 9 componentes (frontend, gateway y 7 servicios). Revisa en la pestaña **Actions** que estén en verde antes de aprobar.

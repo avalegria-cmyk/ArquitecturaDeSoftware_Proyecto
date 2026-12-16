@@ -1,0 +1,207 @@
+"""Genera la colección de Postman de la API v1 de UniEquipos.
+
+Uso: python3 docs/postman/generar_coleccion.py
+La foto de prueba (JPEG pequeño en base64) se conserva de la colección anterior.
+"""
+import json
+import uuid
+from pathlib import Path
+
+CARPETA = Path(__file__).parent
+SALIDA = CARPETA / "UniEquipos-Microservicios.postman_collection.json"
+
+
+def foto_actual() -> str:
+    if SALIDA.exists():
+        for variable in json.loads(SALIDA.read_text())["variable"]:
+            if variable["key"] == "fotoBase64":
+                return variable["value"]
+    raise SystemExit("No se encontró la foto de prueba en la colección actual.")
+
+
+def peticion(nombre, metodo, ruta, cuerpo=None, esperado=200, prueba="", descripcion="", antes=""):
+    cabeceras = [{"key": "X-Requested-With", "value": "UniEquipos"}]
+    ruta_sin_query, _, query = ruta.partition("?")
+    url = {"raw": "{{base}}" + ruta, "host": ["{{base}}"], "path": ruta_sin_query.strip("/").split("/")}
+    if query:
+        url["query"] = [dict(zip(("key", "value"), q.split("=", 1))) for q in query.split("&")]
+    req = {"method": metodo, "header": cabeceras, "url": url}
+    if cuerpo is not None:
+        cabeceras.append({"key": "Content-Type", "value": "application/json"})
+        req["body"] = {"mode": "raw", "raw": json.dumps(cuerpo, indent=2, ensure_ascii=False), "options": {"raw": {"language": "json"}}}
+    if descripcion:
+        req["description"] = descripcion
+    esperados = esperado if isinstance(esperado, list) else [esperado]
+    codigos = " o ".join(map(str, esperados))
+    script = [f"pm.test('Responde {codigos}', () => pm.expect(pm.response.code).to.be.oneOf({esperados}));"]
+    if prueba:
+        script.append(prueba)
+    eventos = [{"listen": "test", "script": {"type": "text/javascript", "exec": script}}]
+    if antes:
+        eventos.insert(0, {"listen": "prerequest", "script": {"type": "text/javascript", "exec": [antes]}})
+    return {"name": nombre, "request": req, "event": eventos}
+
+
+def peticion_graphql(nombre, consulta, prueba, variables=None):
+    item = peticion(nombre, "POST", "/api/v1/graphql", {}, 200, prueba)
+    item["request"]["body"] = {"mode": "graphql", "graphql": {"query": consulta, "variables": json.dumps(variables or {})}}
+    return item
+
+
+def login(correo, clave, nombre):
+    return peticion(nombre, "POST", "/api/v1/auth/session", {"email": correo, "password": clave}, 200,
+                    "pm.test('No devuelve la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));")
+
+
+ADMIN = ("administrador@demo.uniequipos.test", "DemoEquipos2026!")
+ENCARGADO = ("encargado@demo.uniequipos.test", "DemoEquipos2026!")
+DOCENTE = ("kevin.chuquitarco@demo.uniequipos.test", "Inicio2026!")
+ESTUDIANTE = ("avalegria@espe.edu.ec", "avalegria")
+EVIDENCIA = {"photo": "{{fotoBase64}}", "completeDeviceConfirmed": True}
+
+coleccion = {
+    "info": {
+        "name": "UniEquipos · Microservicios (API v1)",
+        "_postman_id": str(uuid.uuid4()),
+        "description": "Pruebas de los 7 microservicios a través del API Gateway (http://localhost:3000) con la API v1 orientada a recursos. "
+                       "Ejecutar las carpetas en orden con el Collection Runner. Postman guarda la cookie de sesión uni_session automáticamente.",
+        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    },
+    "variable": [
+        {"key": "base", "value": "http://localhost:3000"},
+        {"key": "fotoBase64", "value": foto_actual()},
+        {"key": "equipoId", "value": ""}, {"key": "reservaId", "value": ""}, {"key": "loanId", "value": ""},
+        {"key": "docenteId", "value": "9"}, {"key": "requestKey", "value": ""},
+        {"key": "inicioReserva", "value": "2027-01-15T08:00"}, {"key": "finReserva", "value": "2027-01-15T10:00"},
+    ],
+    "item": [
+        {"name": "0. API Gateway", "item": [
+            peticion("Estado de todos los servicios", "GET", "/api/v1/health", None, 200,
+                     "pm.test('Los 7 servicios responden', () => pm.expect(Object.keys(pm.response.json().services)).to.have.length(7));"),
+            peticion("Ruta sin versión → 410 Gone", "GET", "/api/equipment", None, 410, descripcion="Versionamiento: la API sin prefijo se retiró."),
+            peticion("Sin sesión → 401", "GET", "/api/v1/equipment", None, 401),
+            peticion("Ruta interna bloqueada → 404", "GET", "/internal/equipment", None, 404),
+        ]},
+        {"name": "1. Identidad (PHP + MySQL)", "item": [
+            peticion("Iniciar sesión con clave incorrecta → 401", "POST", "/api/v1/auth/session", {"email": ADMIN[0], "password": "incorrecta"}, 401),
+            login(*ADMIN, "Iniciar sesión (administrador)"),
+            peticion("Usuario actual", "GET", "/api/v1/users/me", None, 200,
+                     "pm.test('Rol administrador', () => pm.expect(pm.response.json().user.role).to.eql('administrador'));"),
+            peticion("Lista de usuarios", "GET", "/api/v1/users", None, 200),
+            peticion("Docentes responsables", "GET", "/api/v1/teachers", None, 200),
+            peticion("Cambiar contraseña con la actual incorrecta → 422", "PUT", "/api/v1/users/me/password",
+                     {"currentPassword": "x", "newPassword": "NuevaClave123", "confirmation": "NuevaClave123"}, 422),
+        ]},
+        {"name": "2. Catálogo (AdonisJS + MongoDB)", "item": [
+            peticion("Listar equipos", "GET", "/api/v1/equipment", None, 200),
+            peticion("Crear equipo", "POST", "/api/v1/equipment",
+                     {"name": "Proyector Postman", "category": "Proyectores", "status": "disponible", "location": "Laboratorio 1",
+                      "description": "Creado desde Postman", "photos": ["{{fotoBase64}}"]}, 201,
+                     "pm.collectionVariables.set('equipoId', pm.response.json().equipment.id);\n"
+                     "pm.test('Código automático PRO-xxx', () => pm.expect(pm.response.json().equipment.code).to.match(/^PRO-\\d{3}$/));"),
+            peticion("Consultar el equipo creado", "GET", "/api/v1/equipment/{{equipoId}}", None, 200,
+                     "pm.test('Tiene su imagen', () => pm.expect(pm.response.json().equipment.images).to.have.length(1));"),
+            peticion("Campos vacíos → 422", "POST", "/api/v1/equipment",
+                     {"name": "", "category": "Proyectores", "status": "disponible", "location": "L", "description": "D"}, 422),
+            peticion("Poner 'prestado' desde el catálogo → 403", "PUT", "/api/v1/equipment/{{equipoId}}",
+                     {"name": "Proyector Postman", "category": "Proyectores", "status": "prestado", "location": "Laboratorio 1", "description": "x"}, 403),
+            peticion("Modificar equipo", "PUT", "/api/v1/equipment/{{equipoId}}",
+                     {"name": "Proyector Postman editado", "category": "Proyectores", "status": "disponible", "location": "Laboratorio 2",
+                      "description": "Editado desde Postman"}, 200),
+            peticion("Equipo inexistente → 404", "GET", "/api/v1/equipment/999999", None, 404),
+        ]},
+        {"name": "3. Reservas (NestJS + PostgreSQL)", "item": [
+            login(*ESTUDIANTE, "Iniciar sesión (estudiante)"),
+            peticion("Disponibilidad en un horario", "GET", "/api/v1/availability?startsAt={{inicioReserva}}&endsAt={{finReserva}}", None, 200),
+            peticion("Crear reserva", "POST", "/api/v1/reservations",
+                     {"equipmentId": "{{equipoId}}", "teacherId": "{{docenteId}}", "startsAt": "{{inicioReserva}}", "endsAt": "{{finReserva}}",
+                      "purpose": "Prueba desde Postman", "requestKey": "{{requestKey}}"}, 201,
+                     "pm.collectionVariables.set('reservaId', pm.response.json().reservation.id);",
+                     antes="pm.collectionVariables.set('requestKey', require('uuid').v4());"),
+            peticion("Mismo horario otra vez → 409", "POST", "/api/v1/reservations",
+                     {"equipmentId": "{{equipoId}}", "teacherId": "{{docenteId}}", "startsAt": "{{inicioReserva}}", "endsAt": "{{finReserva}}",
+                      "purpose": "Choque", "requestKey": "00000000-0000-0000-0000-000000000001"}, 409),
+            peticion("Mis reservas", "GET", "/api/v1/reservations", None, 200),
+            peticion("Estudiante sin bandeja de aprobaciones → 403", "GET", "/api/v1/approvals", None, 403),
+            login(*DOCENTE, "Iniciar sesión (docente)"),
+            peticion("Bandeja del docente", "GET", "/api/v1/approvals", None, 200),
+            peticion("Docente aprueba", "POST", "/api/v1/reservations/{{reservaId}}/decisions",
+                     {"step": "docente", "outcome": "completado", "note": ""}, 201),
+            login(*ADMIN, "Iniciar sesión (administrador = jefe de laboratorio)"),
+            peticion("Jefe de laboratorio aprueba", "POST", "/api/v1/reservations/{{reservaId}}/decisions",
+                     {"step": "jefe_laboratorio", "outcome": "completado", "note": ""}, 201),
+            login(*ENCARGADO, "Iniciar sesión (encargado)"),
+            peticion("Encargado aprueba → aceptado", "POST", "/api/v1/reservations/{{reservaId}}/decisions",
+                     {"step": "encargado_laboratorio", "outcome": "completado", "note": ""}, 201,
+                     "pm.test('Reserva aceptada', () => pm.expect(pm.response.json().reservation.status).to.eql('aceptado'));"),
+            peticion("Decisión sobre reserva inexistente → 404", "POST", "/api/v1/reservations/999999/decisions",
+                     {"step": "encargado_laboratorio", "outcome": "completado", "note": ""}, 404),
+        ]},
+        {"name": "4. Préstamos (Rust + PostgreSQL)", "item": [
+            login(*ADMIN, "Iniciar sesión (administrador, modo prueba)"),
+            peticion("Devolver sin iniciar → 409", "PATCH", "/api/v1/loans/{{reservaId}}", {"status": "devuelto", **EVIDENCIA}, 409),
+            peticion("Iniciar préstamo", "POST", "/api/v1/loans", {"reservationId": "{{reservaId}}", **EVIDENCIA}, 201,
+                     "pm.test('En uso', () => pm.expect(pm.response.json().loan.state).to.eql('en_uso'));",
+                     descripcion="Saga: guarda el préstamo y Catálogo marca la unidad como prestada."),
+            peticion("Repetir el inicio (idempotente) → 200", "POST", "/api/v1/loans", {"reservationId": "{{reservaId}}", **EVIDENCIA}, 200),
+            peticion("Lista de préstamos", "GET", "/api/v1/loans", None, 200),
+            peticion("Foto de inicio", "GET", "/api/v1/loans/{{reservaId}}/photos/inicio", None, 200,
+                     "pm.test('Es JPEG', () => pm.expect(pm.response.headers.get('Content-Type')).to.eql('image/jpeg'));"),
+            peticion("Devolver préstamo", "PATCH", "/api/v1/loans/{{reservaId}}", {"status": "devuelto", **EVIDENCIA}, 200,
+                     "pm.test('Devuelto', () => pm.expect(pm.response.json().loan.state).to.eql('devuelto'));"),
+        ]},
+        {"name": "5. Mantenimiento (Bun + SQLite)", "item": [
+            peticion("Unidades en revisión", "GET", "/api/v1/maintenance", None, 200,
+                     "const e = pm.response.json().equipment.find(x => x.id == pm.collectionVariables.get('equipoId'));\n"
+                     "pm.test('El equipo devuelto está en revisión', () => pm.expect(e).to.exist);\n"
+                     "if (e) pm.collectionVariables.set('loanId', e.loanId);"),
+            peticion("Registrar revisión", "POST", "/api/v1/maintenance/reviews",
+                     {"equipmentId": "{{equipoId}}", "loanId": "{{loanId}}", "comments": "Revisado desde Postman, en buen estado", "photo": "{{fotoBase64}}"}, 201),
+            peticion("Historial de revisiones", "GET", "/api/v1/maintenance/reviews", None, 200),
+        ]},
+        {"name": "6. Reportes (FastAPI + MySQL)", "item": [
+            peticion("Reporte general", "GET", "/api/v1/reports", None, 200),
+            peticion("Reporte del equipo", "GET", "/api/v1/reports?equipmentId={{equipoId}}", None, 200,
+                     "pm.test('Un préstamo y una revisión', () => { const d = pm.response.json(); "
+                     "pm.expect(d.equipment[0].totalLoans).to.eql(1); pm.expect(d.equipment[0].totalReviews).to.eql(1); });"),
+            peticion("Reporte en Excel", "GET", "/api/v1/reports/excel", None, 200),
+            peticion("Equipo inexistente → 422", "GET", "/api/v1/reports?equipmentId=99999", None, 422),
+        ]},
+        {"name": "7. GraphQL (en Reportes)", "item": [
+            peticion_graphql("Query anidada: equipo con préstamos, reserva y revisiones",
+                             "query Equipo($id: ID!) {\n  equipo(id: $id) {\n    codigo\n    nombre\n    estado\n    totalPrestamos\n"
+                             "    prestamos { estado reserva { referencia solicitante docente } }\n    revisiones { revisor comentarios }\n  }\n}",
+                             "const e = pm.response.json().data.equipo;\n"
+                             "pm.test('Sin errores', () => pm.expect(pm.response.json().errors).to.be.undefined);\n"
+                             "pm.test('Un préstamo con su reserva y una revisión', () => { pm.expect(e.totalPrestamos).to.eql(1); "
+                             "pm.expect(e.prestamos[0].reserva.referencia).to.match(/^RES-/); pm.expect(e.revisiones).to.have.length(1); });",
+                             {"id": "{{equipoId}}"}),
+            peticion_graphql("Query con parámetro: equipos en mantenimiento",
+                             "{\n  equipos(estado: \"mantenimiento\") { codigo nombre }\n}",
+                             "pm.test('Devuelve una lista', () => pm.expect(pm.response.json().data.equipos).to.be.an('array'));"),
+            peticion_graphql("Mutation: cambiar solo la ubicación",
+                             "mutation Cambiar($id: ID!) {\n  actualizarEquipo(id: $id, datos: { ubicacion: \"Laboratorio GraphQL\" }) { codigo ubicacion }\n}",
+                             "pm.test('Ubicación actualizada', () => pm.expect(pm.response.json().data.actualizarEquipo.ubicacion).to.eql('Laboratorio GraphQL'));",
+                             {"id": "{{equipoId}}"}),
+            peticion_graphql("Mutation con regla de negocio → error",
+                             "mutation Prestar($id: ID!) {\n  actualizarEquipo(id: $id, datos: { estado: \"prestado\" }) { codigo }\n}",
+                             "pm.test('Error de Catálogo', () => pm.expect(pm.response.json().errors[0].message).to.include('préstamo'));",
+                             {"id": "{{equipoId}}"}),
+            peticion_graphql("Bitácora central (últimas acciones)",
+                             "{\n  bitacora(limite: 5) { accion servicio fecha }\n}",
+                             "pm.test('Trae acciones', () => pm.expect(pm.response.json().data.bitacora.length).to.be.above(0));"),
+        ]},
+        {"name": "8. Limpieza", "item": [
+            peticion("Deshabilitar equipo de prueba", "DELETE", "/api/v1/equipment/{{equipoId}}", None, 200),
+            peticion("Cerrar sesión", "DELETE", "/api/v1/auth/session", None, 200),
+        ]},
+    ],
+}
+
+texto = json.dumps(coleccion, indent=2, ensure_ascii=False)
+# Los ids numéricos se envían como número, no como texto.
+for variable in ("equipoId", "reservaId", "loanId", "docenteId"):
+    texto = texto.replace(f'\\"{{{{{variable}}}}}\\"', f"{{{{{variable}}}}}")
+SALIDA.write_text(texto + "\n")
+total = sum(len(carpeta["item"]) for carpeta in coleccion["item"])
+print(f"Colección generada: {total} peticiones en {SALIDA.name}")
