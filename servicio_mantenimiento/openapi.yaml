@@ -1,0 +1,158 @@
+openapi: 3.1.0
+info:
+  title: UniEquipos · Mantenimiento
+  version: 1.0.0
+  description: |
+    Microservicio de **Mantenimiento** (Bun + Fastify + SQLite).
+    Unidades devueltas que esperan revisión y registro de la revisión con foto.
+    Al registrar la revisión, Catálogo vuelve a poner la unidad como `disponible`.
+    Solo administrador y encargado.
+servers:
+  - url: /
+    description: API Gateway a través del frontend (http://localhost:8088)
+  - url: http://localhost:3000
+    description: API Gateway directo
+tags:
+  - name: Mantenimiento
+security:
+  - cookieSesion: []
+paths:
+  /api/v1/maintenance:
+    get:
+      tags: [Mantenimiento]
+      summary: Unidades en revisión
+      description: Equipos en estado `mantenimiento` con su último préstamo devuelto.
+      responses:
+        '200':
+          description: Unidades pendientes de revisión
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipment:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        code: { type: string }
+                        name: { type: string }
+                        category: { type: string }
+                        location: { type: string }
+                        loanId: { type: [integer, 'null'] }
+                        reservationId: { type: [integer, 'null'] }
+                        requester: { type: [string, 'null'] }
+                        loan: { type: [object, 'null'] }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /api/v1/maintenance/reviews:
+    get:
+      tags: [Mantenimiento]
+      summary: Historial de revisiones
+      responses:
+        '200':
+          description: Revisiones, de la más reciente a la más antigua
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reviews:
+                    type: array
+                    items: { $ref: '#/components/schemas/Revision' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+    post:
+      tags: [Mantenimiento]
+      summary: Registrar una revisión
+      description: |
+        `loanId` debe ser el último préstamo devuelto de la unidad (o null si no tuvo préstamos).
+        Si Catálogo no habilita la unidad, la revisión se elimina (compensación).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [equipmentId, comments, photo]
+              properties:
+                equipmentId: { type: integer, minimum: 1, example: 5 }
+                loanId: { type: [integer, 'null'], minimum: 1, example: 3 }
+                comments: { type: string, maxLength: 2000, example: Revisado, en buen estado }
+                photo: { type: string, format: byte, description: JPEG en base64, hasta 4 MB }
+      responses:
+        '201':
+          description: Revisión registrada y unidad disponible
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/maintenance/reviews/{id}/photo:
+    get:
+      tags: [Mantenimiento]
+      summary: Foto de una revisión
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Foto JPEG
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: uni_session
+  schemas:
+    Revision:
+      type: object
+      properties:
+        id: { type: integer }
+        code: { type: string, example: LAP-001 }
+        name: { type: string }
+        comments: { type: string }
+        reviewer: { type: string }
+        reviewedAt: { type: string, format: date-time }
+        photoUrl: { type: string, example: /api/v1/maintenance/reviews/1/photo }
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+  responses:
+    NoAutorizado:
+      description: Sin sesión válida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Prohibido:
+      description: Solo administrador y encargado, o la unidad cambió de estado o de préstamo
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoEncontrado:
+      description: La foto no existe
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Invalido:
+      description: Datos o foto no válidos, o el equipo no existe
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoDisponible:
+      description: Catálogo o Préstamos no respondieron
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
