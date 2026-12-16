@@ -37,8 +37,13 @@ import reactor.core.publisher.Mono;
 public class SeguridadFilter implements GlobalFilter, Ordered {
 
 	private static final Logger log = LoggerFactory.getLogger(SeguridadFilter.class);
-	private static final Set<String> PUBLICAS = Set.of("/api/health", "/api/auth/login", "/api/auth/logout");
-	private static final Set<String> LIMITADAS = Set.of("/api/auth/login", "/api/auth/password");
+	/** Versión vigente de la API. Las rutas sin versión responden 410 Gone. */
+	static final String VERSION = "/api/v1/";
+	/** Iniciar y cerrar sesión no exigen una sesión válida. */
+	private static final Set<String> PUBLICAS = Set.of("/api/v1/health", "/api/v1/auth/session");
+	/** Control de tráfico: intentos de login y de cambio de contraseña por IP. */
+	private static final Set<String> LIMITADAS = Set.of("POST /api/v1/auth/session", "PUT /api/v1/users/me/password");
+	private static final Set<HttpMethod> MODIFICAN = Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
 	private static final Set<String> CABECERAS_INTERNAS = Set.of(
 			"X-User-Id", "X-User-Role", "X-User-Name", "X-User-Email", "X-Internal-Token");
 
@@ -80,9 +85,11 @@ public class SeguridadFilter implements GlobalFilter, Ordered {
 		Mono<Void> resultado;
 		if (path.startsWith("/internal")) {
 			resultado = json(exchange, HttpStatus.NOT_FOUND, "Ruta no encontrada.");
-		} else if (HttpMethod.POST.equals(method) && !origenPermitido(request)) {
+		} else if (path.startsWith("/api/") && !path.startsWith(VERSION)) {
+			resultado = json(exchange, HttpStatus.GONE, "Esta versión de la API se retiró. Usa las rutas /api/v1.");
+		} else if (MODIFICAN.contains(method) && !origenPermitido(request)) {
 			resultado = json(exchange, HttpStatus.FORBIDDEN, "Origen o formato de solicitud no permitido.");
-		} else if (HttpMethod.POST.equals(method) && LIMITADAS.contains(path) && !permitirIntento(ip(request))) {
+		} else if (LIMITADAS.contains(method + " " + path) && !permitirIntento(ip(request))) {
 			resultado = json(exchange, HttpStatus.TOO_MANY_REQUESTS, "Demasiados intentos. Espera un minuto y vuelve a intentar.");
 		} else if (authUrl.isBlank() || PUBLICAS.contains(path) || !path.startsWith("/api/")) {
 			resultado = chain.filter(conIdentidad(exchange, id, null));
@@ -145,11 +152,13 @@ public class SeguridadFilter implements GlobalFilter, Ordered {
 	private boolean origenPermitido(ServerHttpRequest request) {
 		String origin = request.getHeaders().getOrigin();
 		String tipo = request.getHeaders().getFirst("Content-Type");
+		// Solo se exige JSON cuando la petición trae cuerpo (un DELETE puede no tenerlo).
+		boolean conCuerpo = request.getHeaders().getContentLength() > 0 || request.getHeaders().containsHeader("Transfer-Encoding");
 		boolean origen = origin == null || origin.isEmpty() || origin.equals(appOrigin)
 				|| origin.equals(appOrigin.replace("://localhost", "://127.0.0.1"))
 				|| origin.equals(appOrigin.replace("://127.0.0.1", "://localhost"));
 		return origen && "UniEquipos".equals(request.getHeaders().getFirst("X-Requested-With"))
-				&& tipo != null && tipo.startsWith(MediaType.APPLICATION_JSON_VALUE);
+				&& (!conCuerpo || (tipo != null && tipo.startsWith(MediaType.APPLICATION_JSON_VALUE)));
 	}
 
 	private String ip(ServerHttpRequest request) {

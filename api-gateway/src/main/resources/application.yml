@@ -6,7 +6,7 @@ uniequipos:
   auth-url: ${AUTH_URL:http://identidad:3001/internal/verify}
   internal-token: ${INTERNAL_TOKEN}
   app-origin: ${APP_ORIGIN:http://localhost:8088}
-  # Servicios que revisa GET /api/health
+  # Servicios que revisa GET /api/v1/health
   servicios:
     identidad: ${IDENTIDAD_URL:http://identidad:3001}
     catalogo: ${CATALOGO_URL:http://catalogo:3002}
@@ -30,7 +30,7 @@ spring:
             - id: identidad
               uri: ${IDENTIDAD_URL:http://identidad:3001}
               predicates:
-                - Path=/api/auth/**,/api/users,/api/users/**
+                - Path=/api/v1/auth/**,/api/v1/users,/api/v1/users/**,/api/v1/teachers
               filters:
                 # Primero el Circuit Breaker (externo) y dentro los reintentos: así no se
                 # reintenta sobre la respuesta de respaldo que ya se envió al navegador.
@@ -47,7 +47,7 @@ spring:
             - id: catalogo
               uri: ${CATALOGO_URL:http://catalogo:3002}
               predicates:
-                - Path=/api/equipment,/api/equipment/**
+                - Path=/api/v1/equipment,/api/v1/equipment/**,/api/v1/equipment-images/**
               filters:
                 # Primero el Circuit Breaker (externo) y dentro los reintentos: así no se
                 # reintenta sobre la respuesta de respaldo que ya se envió al navegador.
@@ -64,7 +64,7 @@ spring:
             - id: reservas
               uri: ${RESERVAS_URL:http://reservas:3003}
               predicates:
-                - Path=/api/reservations,/api/reservations/**,/api/approvals,/api/approvals/**
+                - Path=/api/v1/reservations,/api/v1/reservations/**,/api/v1/approvals,/api/v1/availability
               filters:
                 # Primero el Circuit Breaker (externo) y dentro los reintentos: así no se
                 # reintenta sobre la respuesta de respaldo que ya se envió al navegador.
@@ -81,7 +81,7 @@ spring:
             - id: prestamos
               uri: ${PRESTAMOS_URL:http://prestamos:3004}
               predicates:
-                - Path=/api/loans,/api/loans/**
+                - Path=/api/v1/loans,/api/v1/loans/**
               filters:
                 # Primero el Circuit Breaker (externo) y dentro los reintentos: así no se
                 # reintenta sobre la respuesta de respaldo que ya se envió al navegador.
@@ -98,7 +98,7 @@ spring:
             - id: mantenimiento
               uri: ${MANTENIMIENTO_URL:http://mantenimiento:3005}
               predicates:
-                - Path=/api/maintenance,/api/maintenance/**
+                - Path=/api/v1/maintenance,/api/v1/maintenance/**
               filters:
                 # Primero el Circuit Breaker (externo) y dentro los reintentos: así no se
                 # reintenta sobre la respuesta de respaldo que ya se envió al navegador.
@@ -115,7 +115,7 @@ spring:
             - id: reportes
               uri: ${REPORTES_URL:http://reportes:3006}
               predicates:
-                - Path=/api/reports,/api/reports/**
+                - Path=/api/v1/reports,/api/v1/reports/**
               filters:
                 # Primero el Circuit Breaker (externo) y dentro los reintentos: así no se
                 # reintenta sobre la respuesta de respaldo que ya se envió al navegador.
@@ -132,7 +132,12 @@ spring:
             - id: notificaciones
               uri: ${NOTIFICACIONES_URL:http://notificaciones:3007}
               predicates:
-                - Path=/api/events
+                - Path=/api/v1/events
+            # Rutas sin versión: el filtro de seguridad responde 410 Gone.
+            - id: version-retirada
+              uri: forward:/version-retirada
+              predicates:
+                - Path=/api/**
 
 resilience4j:
   circuitbreaker:

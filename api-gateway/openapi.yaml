@@ -1,0 +1,69 @@
+openapi: 3.1.0
+info:
+  title: UniEquipos · API Gateway
+  version: 1.0.0
+  description: |
+    Punto único de entrada (Spring Cloud Gateway). Valida la sesión con Identidad, aplica el
+    límite de intentos, Circuit Breaker y reintentos, registra cada petición con un
+    identificador de correlación (`X-Correlation-Id`) y envía cada ruta a su microservicio.
+
+    | Prefijo | Microservicio |
+    |---|---|
+    | `/api/v1/auth`, `/api/v1/users`, `/api/v1/teachers` | Identidad |
+    | `/api/v1/equipment`, `/api/v1/equipment-images` | Catálogo |
+    | `/api/v1/reservations`, `/api/v1/approvals`, `/api/v1/availability` | Reservas |
+    | `/api/v1/loans` | Préstamos |
+    | `/api/v1/maintenance` | Mantenimiento |
+    | `/api/v1/reports` | Reportes |
+    | `/api/v1/events` | Notificaciones |
+
+    **Versionamiento:** la versión vigente es `v1`. Las rutas antiguas sin versión
+    (por ejemplo `/api/equipment`) responden **410 Gone**.
+servers:
+  - url: /
+    description: API Gateway a través del frontend (http://localhost:8088)
+  - url: http://localhost:3000
+    description: API Gateway directo
+tags:
+  - name: Gateway
+paths:
+  /api/v1/health:
+    get:
+      tags: [Gateway]
+      summary: Estado de todos los microservicios
+      description: El gateway consulta `/health` de cada servicio y agrega los resultados.
+      responses:
+        '200':
+          description: Todos los servicios responden
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Salud' }
+        '503':
+          description: Algún servicio está caído (`status` = degradado)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Salud' }
+  /api/equipment:
+    get:
+      tags: [Gateway]
+      summary: Ejemplo de ruta sin versión (retirada)
+      deprecated: true
+      responses:
+        '410':
+          description: La versión sin prefijo se retiró
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: Esta versión de la API se retiró. Usa las rutas /api/v1. }
+components:
+  schemas:
+    Salud:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degradado] }
+        services:
+          type: object
+          additionalProperties: { type: string, enum: [ok, caido] }
+          example: { catalogo: ok, identidad: ok, mantenimiento: ok, notificaciones: ok, prestamos: ok, reportes: ok, reservas: ok }
