@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DbService } from '../db/db.service.js';
 import { ClientesService } from '../comun/clientes.service.js';
 import { EventosService } from '../comun/eventos.service.js';
-import { conflicto, invalido, prohibido } from '../comun/errores.js';
+import { conflicto, invalido, noEncontrado, prohibido } from '../comun/errores.js';
 import { intervalo, iso } from '../comun/fechas.js';
 import type { Usuario } from '../comun/usuario.js';
 import { estadoResultante, faseDe, fasePendiente, linea, seCruzan, type Fase } from './flujo.js';
@@ -38,10 +38,6 @@ export class ReservasService {
   async historial(usuario: Usuario) {
     const reservas = await this.repo.historial('r.requester_id = $1', [usuario.id], this.vivos);
     return { reservations: reservas.map(conLinea), serverNow: iso(new Date()) };
-  }
-
-  async docentes() {
-    return { teachers: (await this.clientes.docentes()).map(({ id, name }) => ({ id, name })) };
   }
 
   async disponibilidad(consulta: Datos) {
@@ -129,7 +125,7 @@ export class ReservasService {
     if (fase !== paso) throw prohibido('No puedes decidir una fase asignada a otro rol.');
 
     const equipoId = await this.repo.equipoDe(reservaId);
-    if (!equipoId) throw conflicto('La solicitud ya no está disponible. Actualiza la bandeja.');
+    if (!equipoId) throw noEncontrado('La reserva no existe.');
     const estado = await this.db.transaccion(async (cx) => {
       await cx.query('SELECT pg_advisory_xact_lock($1)', [equipoId]);
       const [reserva] = await this.repo.historial('r.id = $1', [reservaId], async (ids) => this.clientes.equiposOpcional(ids), cx, true);

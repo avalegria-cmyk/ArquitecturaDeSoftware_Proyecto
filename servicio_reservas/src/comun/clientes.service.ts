@@ -80,9 +80,4 @@ export class ClientesService {
     const r = await this.get<{ user: UsuarioPublico }>(this.identidad, `${process.env.IDENTIDAD_URL}/internal/users/${id}`, 'identidad');
     return r?.user ?? null;
   }
-
-  async docentes(): Promise<{ id: number; name: string; email: string }[]> {
-    const r = await this.get<{ teachers: { id: number; name: string; email: string }[] }>(this.identidad, `${process.env.IDENTIDAD_URL}/internal/teachers`, 'identidad');
-    return r?.teachers ?? [];
-  }
 }
