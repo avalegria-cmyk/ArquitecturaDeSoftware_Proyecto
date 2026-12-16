@@ -14,7 +14,7 @@ info:
     | `/api/v1/reservations`, `/api/v1/approvals`, `/api/v1/availability` | Reservas |
     | `/api/v1/loans` | Préstamos |
     | `/api/v1/maintenance` | Mantenimiento |
-    | `/api/v1/reports` | Reportes |
+    | `/api/v1/reports`, `/api/v1/graphql` | Reportes (REST y GraphQL) |
     | `/api/v1/events` | Notificaciones |
 
     **Versionamiento:** la versión vigente es `v1`. Las rutas antiguas sin versión

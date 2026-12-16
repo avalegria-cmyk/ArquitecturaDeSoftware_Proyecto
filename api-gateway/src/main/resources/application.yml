@@ -111,11 +111,11 @@ spring:
                     retries: 2
                     methods: GET
                     statuses: BAD_GATEWAY
-            # Reportes y bitácora · FastAPI + MySQL reportes_db
+            # Reportes, bitácora y GraphQL · FastAPI + MySQL reportes_db
             - id: reportes
               uri: ${REPORTES_URL:http://reportes:3006}
               predicates:
-                - Path=/api/v1/reports,/api/v1/reports/**
+                - Path=/api/v1/reports,/api/v1/reports/**,/api/v1/graphql
               filters:
                 # Primero el Circuit Breaker (externo) y dentro los reintentos: así no se
                 # reintenta sobre la respuesta de respaldo que ya se envió al navegador.
