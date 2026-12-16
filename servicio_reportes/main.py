@@ -1,12 +1,14 @@
 import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from config.database import crear_tablas
+from seguridad import solo_interno
 from services.mensajeria import consumir
+from esquema_graphql.esquema import router as graphql_router
 from router.interno_router import router as interno_router
 from router.reporte_router import router as reporte_router
 
@@ -37,6 +39,8 @@ async def error_validacion(_: Request, error: RequestValidationError):
 
 app.include_router(reporte_router)
 app.include_router(interno_router)
+# GraphQL: un solo endpoint para consultar y modificar (además de la API REST).
+app.include_router(graphql_router, prefix="/api/v1/graphql", dependencies=[Depends(solo_interno)])
 
 
 @app.get("/health")

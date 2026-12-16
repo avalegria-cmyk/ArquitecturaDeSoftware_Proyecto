@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "UniEquipos · Microservicios (API v1)",
-    "_postman_id": "c76dff07-8f58-4fc6-9d3c-47b72f53b74d",
+    "_postman_id": "52fafffc-239f-4c70-ab85-b5146244b7e9",
     "description": "Pruebas de los 7 microservicios a través del API Gateway (http://localhost:3000) con la API v1 orientada a recursos. Ejecutar las carpetas en orden con el Collection Runner. Postman guarda la cookie de sesión uni_session automáticamente.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -1987,7 +1987,242 @@
       ]
     },
     {
-      "name": "7. Limpieza",
+      "name": "7. GraphQL (en Reportes)",
+      "item": [
+        {
+          "name": "Query anidada: equipo con préstamos, reserva y revisiones",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/graphql",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "query Equipo($id: ID!) {\n  equipo(id: $id) {\n    codigo\n    nombre\n    estado\n    totalPrestamos\n    prestamos { estado reserva { referencia solicitante docente } }\n    revisiones { revisor comentarios }\n  }\n}",
+                "variables": "{\"id\": {{equipoId}}}"
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const e = pm.response.json().data.equipo;\npm.test('Sin errores', () => pm.expect(pm.response.json().errors).to.be.undefined);\npm.test('Un préstamo con su reserva y una revisión', () => { pm.expect(e.totalPrestamos).to.eql(1); pm.expect(e.prestamos[0].reserva.referencia).to.match(/^RES-/); pm.expect(e.revisiones).to.have.length(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Query con parámetro: equipos en mantenimiento",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/graphql",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{\n  equipos(estado: \"mantenimiento\") { codigo nombre }\n}",
+                "variables": "{}"
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Devuelve una lista', () => pm.expect(pm.response.json().data.equipos).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mutation: cambiar solo la ubicación",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/graphql",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Cambiar($id: ID!) {\n  actualizarEquipo(id: $id, datos: { ubicacion: \"Laboratorio GraphQL\" }) { codigo ubicacion }\n}",
+                "variables": "{\"id\": {{equipoId}}}"
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Ubicación actualizada', () => pm.expect(pm.response.json().data.actualizarEquipo.ubicacion).to.eql('Laboratorio GraphQL'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mutation con regla de negocio → error",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/graphql",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation Prestar($id: ID!) {\n  actualizarEquipo(id: $id, datos: { estado: \"prestado\" }) { codigo }\n}",
+                "variables": "{\"id\": {{equipoId}}}"
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Error de Catálogo', () => pm.expect(pm.response.json().errors[0].message).to.include('préstamo'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bitácora central (últimas acciones)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/graphql",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{\n  bitacora(limite: 5) { accion servicio fecha }\n}",
+                "variables": "{}"
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Trae acciones', () => pm.expect(pm.response.json().data.bitacora.length).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Limpieza",
       "item": [
         {
           "name": "Deshabilitar equipo de prueba",

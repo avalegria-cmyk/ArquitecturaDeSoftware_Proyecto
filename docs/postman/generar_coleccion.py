@@ -42,6 +42,12 @@ def peticion(nombre, metodo, ruta, cuerpo=None, esperado=200, prueba="", descrip
     return {"name": nombre, "request": req, "event": eventos}
 
 
+def peticion_graphql(nombre, consulta, prueba, variables=None):
+    item = peticion(nombre, "POST", "/api/v1/graphql", {}, 200, prueba)
+    item["request"]["body"] = {"mode": "graphql", "graphql": {"query": consulta, "variables": json.dumps(variables or {})}}
+    return item
+
+
 def login(correo, clave, nombre):
     return peticion(nombre, "POST", "/api/v1/auth/session", {"email": correo, "password": clave}, 200,
                     "pm.test('No devuelve la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));")
@@ -161,7 +167,31 @@ coleccion = {
             peticion("Reporte en Excel", "GET", "/api/v1/reports/excel", None, 200),
             peticion("Equipo inexistente → 422", "GET", "/api/v1/reports?equipmentId=99999", None, 422),
         ]},
-        {"name": "7. Limpieza", "item": [
+        {"name": "7. GraphQL (en Reportes)", "item": [
+            peticion_graphql("Query anidada: equipo con préstamos, reserva y revisiones",
+                             "query Equipo($id: ID!) {\n  equipo(id: $id) {\n    codigo\n    nombre\n    estado\n    totalPrestamos\n"
+                             "    prestamos { estado reserva { referencia solicitante docente } }\n    revisiones { revisor comentarios }\n  }\n}",
+                             "const e = pm.response.json().data.equipo;\n"
+                             "pm.test('Sin errores', () => pm.expect(pm.response.json().errors).to.be.undefined);\n"
+                             "pm.test('Un préstamo con su reserva y una revisión', () => { pm.expect(e.totalPrestamos).to.eql(1); "
+                             "pm.expect(e.prestamos[0].reserva.referencia).to.match(/^RES-/); pm.expect(e.revisiones).to.have.length(1); });",
+                             {"id": "{{equipoId}}"}),
+            peticion_graphql("Query con parámetro: equipos en mantenimiento",
+                             "{\n  equipos(estado: \"mantenimiento\") { codigo nombre }\n}",
+                             "pm.test('Devuelve una lista', () => pm.expect(pm.response.json().data.equipos).to.be.an('array'));"),
+            peticion_graphql("Mutation: cambiar solo la ubicación",
+                             "mutation Cambiar($id: ID!) {\n  actualizarEquipo(id: $id, datos: { ubicacion: \"Laboratorio GraphQL\" }) { codigo ubicacion }\n}",
+                             "pm.test('Ubicación actualizada', () => pm.expect(pm.response.json().data.actualizarEquipo.ubicacion).to.eql('Laboratorio GraphQL'));",
+                             {"id": "{{equipoId}}"}),
+            peticion_graphql("Mutation con regla de negocio → error",
+                             "mutation Prestar($id: ID!) {\n  actualizarEquipo(id: $id, datos: { estado: \"prestado\" }) { codigo }\n}",
+                             "pm.test('Error de Catálogo', () => pm.expect(pm.response.json().errors[0].message).to.include('préstamo'));",
+                             {"id": "{{equipoId}}"}),
+            peticion_graphql("Bitácora central (últimas acciones)",
+                             "{\n  bitacora(limite: 5) { accion servicio fecha }\n}",
+                             "pm.test('Trae acciones', () => pm.expect(pm.response.json().data.bitacora.length).to.be.above(0));"),
+        ]},
+        {"name": "8. Limpieza", "item": [
             peticion("Deshabilitar equipo de prueba", "DELETE", "/api/v1/equipment/{{equipoId}}", None, 200),
             peticion("Cerrar sesión", "DELETE", "/api/v1/auth/session", None, 200),
         ]},

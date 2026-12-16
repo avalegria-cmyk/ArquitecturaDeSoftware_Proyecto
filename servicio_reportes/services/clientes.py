@@ -39,3 +39,21 @@ async def reservas(cliente, ids: list[int]):
     return await _get(cliente, f"{_url('RESERVAS_URL', 'http://reservas:3003')}/internal/reservations", "reservas", "reservations",
                       {"ids": ",".join(map(str, ids))})
 
+
+
+async def equipo_actual(cliente, equipment_id: int) -> dict | None:
+    lista = await equipos(cliente, equipment_id)
+    return lista[0] if lista else None
+
+
+async def modificar_equipo(cliente, equipment_id: int, metodo: str, cabeceras_usuario: dict, cuerpo: dict | None = None) -> None:
+    """Llama a la API v1 de Catálogo en nombre del usuario: Catálogo aplica sus propias reglas y permisos."""
+    cabeceras = {"X-Internal-Token": os.getenv("INTERNAL_TOKEN", ""), "X-Service": "reportes", **cabeceras_usuario}
+    try:
+        respuesta = await cliente.request(metodo, f"{_url('CATALOGO_URL', 'http://catalogo:3002')}/api/v1/equipment/{equipment_id}",
+                                          json=cuerpo, headers=cabeceras)
+    except httpx.HTTPError:
+        raise HTTPException(503, "El servicio de catálogo no está disponible. Intenta nuevamente en unos segundos.")
+    if respuesta.status_code >= 400:
+        mensaje = respuesta.json().get("message", "No se pudo modificar el equipo.") if respuesta.content else "No se pudo modificar el equipo."
+        raise HTTPException(respuesta.status_code, mensaje)
