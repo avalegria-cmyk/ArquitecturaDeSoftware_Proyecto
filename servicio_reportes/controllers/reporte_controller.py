@@ -36,8 +36,8 @@ def componer(equipos: list, prestamos: list, revisiones: list, reservas: list, a
             "email": reserva.get("requester", {}).get("email"), "teacher": reserva.get("teacher", {}).get("name"),
             "purpose": reserva.get("purpose"), "reservedStart": reserva.get("startsAt"), "reservedEnd": reserva.get("endsAt"),
             "startedAt": p["startedAt"], "returnedAt": p["returnedAt"], "state": estado_prestamo(p, reserva.get("endsAt"), ahora),
-            "startPhotoUrl": f"/api/loans/{p['reservationId']}/photos/inicio",
-            "returnPhotoUrl": f"/api/loans/{p['reservationId']}/photos/devolucion" if p["returnedAt"] else None,
+            "startPhotoUrl": f"/api/v1/loans/{p['reservationId']}/photos/inicio",
+            "returnPhotoUrl": f"/api/v1/loans/{p['reservationId']}/photos/devolucion" if p["returnedAt"] else None,
         })
     filas_revision = [{"id": r["id"], "equipmentId": r["equipmentId"], "code": r["code"], "name": r["name"], "comments": r["comments"],
                        "reviewer": r["reviewer"], "reviewedAt": r["reviewedAt"], "photoUrl": r["photoUrl"]} for r in revisiones]

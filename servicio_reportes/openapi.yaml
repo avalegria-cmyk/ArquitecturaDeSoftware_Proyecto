@@ -1,0 +1,127 @@
+openapi: 3.1.0
+info:
+  title: UniEquipos · Reportes
+  version: 1.0.0
+  description: |
+    Microservicio de **Reportes** (Python FastAPI + MySQL `reportes_db`).
+    Historial por equipo y exportación a Excel. Como no hay JOIN entre bases, arma el
+    reporte pidiendo los datos a Catálogo, Préstamos, Reservas y Mantenimiento (composición de APIs).
+    También guarda la bitácora central con los eventos que recibe de RabbitMQ.
+    Solo administrador y encargado.
+servers:
+  - url: /
+    description: API Gateway a través del frontend (http://localhost:8088)
+  - url: http://localhost:3000
+    description: API Gateway directo
+tags:
+  - name: Reportes
+security:
+  - cookieSesion: []
+paths:
+  /api/v1/reports:
+    get:
+      tags: [Reportes]
+      summary: Reporte general o de un equipo
+      parameters:
+        - $ref: '#/components/parameters/Equipo'
+      responses:
+        '200':
+          description: Reporte
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reporte' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/reports/excel:
+    get:
+      tags: [Reportes]
+      summary: Reporte en Excel
+      description: Libro con las hojas Equipos, Préstamos, Revisiones e Información.
+      parameters:
+        - $ref: '#/components/parameters/Equipo'
+      responses:
+        '200':
+          description: Archivo .xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: uni_session
+  parameters:
+    Equipo:
+      name: equipmentId
+      in: query
+      required: false
+      description: Sin este parámetro, el reporte incluye todos los equipos
+      schema: { type: integer, minimum: 1 }
+  schemas:
+    Reporte:
+      type: object
+      properties:
+        equipment:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              code: { type: string }
+              name: { type: string }
+              status: { type: string }
+              totalLoans: { type: integer }
+              activeLoans: { type: integer }
+              totalReviews: { type: integer }
+        loans:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              code: { type: string }
+              reservationId: { type: integer }
+              requester: { type: string }
+              email: { type: string }
+              teacher: { type: string }
+              purpose: { type: string }
+              reservedStart: { type: string, format: date-time }
+              reservedEnd: { type: string, format: date-time }
+              startedAt: { type: string, format: date-time }
+              returnedAt: { type: [string, 'null'], format: date-time }
+              state: { type: string, enum: [Devuelto, En uso, En uso · atrasado] }
+        reviews:
+          type: array
+          items: { type: object }
+        generatedAt: { type: string, format: date-time }
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+  responses:
+    NoAutorizado:
+      description: Sin sesión válida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Prohibido:
+      description: Solo administrador y encargado
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Invalido:
+      description: Equipo no válido o inexistente
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoDisponible:
+      description: Algún servicio consultado no respondió
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
