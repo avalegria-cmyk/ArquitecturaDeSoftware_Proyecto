@@ -6,7 +6,7 @@ info:
     Microservicio de **Reportes** (Python FastAPI + MySQL `reportes_db`).
     Historial por equipo y exportación a Excel. Como no hay JOIN entre bases, arma el
     reporte pidiendo los datos a Catálogo, Préstamos, Reservas y Mantenimiento (composición de APIs).
-    También guarda la bitácora central con los eventos que recibe de RabbitMQ.
+    También guarda la bitácora central con los eventos que recibe de RabbitMQ y ofrece la API **GraphQL**.
     Solo administrador y encargado.
 servers:
   - url: /
@@ -15,6 +15,7 @@ servers:
     description: API Gateway directo
 tags:
   - name: Reportes
+  - name: GraphQL
 security:
   - cookieSesion: []
 paths:
@@ -50,6 +51,63 @@ paths:
         '401': { $ref: '#/components/responses/NoAutorizado' }
         '403': { $ref: '#/components/responses/Prohibido' }
         '422': { $ref: '#/components/responses/Invalido' }
+  /api/v1/graphql:
+    get:
+      tags: [GraphQL]
+      summary: GraphiQL (interfaz para probar consultas)
+      description: Ábrela en el navegador con la sesión iniciada; trae una consulta de ejemplo.
+      responses:
+        '200':
+          description: Página de GraphiQL
+          content:
+            text/html:
+              schema: { type: string }
+    post:
+      tags: [GraphQL]
+      summary: Ejecutar una consulta o mutación GraphQL
+      description: |
+        Un solo endpoint para todo: el cliente pide exactamente los campos que necesita.
+        Las respuestas siempre son 200; los errores vienen en el arreglo `errors`.
+
+        Queries: `equipos(estado)`, `equipo(id)`, `prestamos(soloActivos)`, `bitacora(limite, servicio)`.
+        Mutations: `actualizarEquipo(id, datos)`, `deshabilitarEquipo(id)`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string }
+                variables: { type: object }
+            examples:
+              anidada:
+                summary: Equipo con préstamos, reserva y revisiones
+                value:
+                  query: '{ equipo(id: 1) { codigo nombre totalPrestamos prestamos { estado reserva { referencia docente } } revisiones { fecha revisor } } }'
+              mutacion:
+                summary: Cambiar solo la ubicación de un equipo
+                value:
+                  query: 'mutation Cambiar($id: ID!) { actualizarEquipo(id: $id, datos: { ubicacion: "Laboratorio 2" }) { codigo ubicacion } }'
+                  variables: { id: 3 }
+      responses:
+        '200':
+          description: Resultado (`data`) y errores (`errors`), si los hay
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: [object, 'null'] }
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        message: { type: string }
+                        path: { type: array, items: { type: string } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
 components:
   securitySchemes:
     cookieSesion:
