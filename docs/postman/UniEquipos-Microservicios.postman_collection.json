@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "UniEquipos · Microservicios",
-    "_postman_id": "18fef0d6-bd24-4f79-adf5-f5a0c4b9b6be",
-    "description": "Pruebas de los 7 microservicios a través del API Gateway (http://localhost:3000). Ejecutar las carpetas en orden con el Collection Runner. Postman guarda la cookie de sesión uni_session automáticamente.",
+    "name": "UniEquipos · Microservicios (API v1)",
+    "_postman_id": "c76dff07-8f58-4fc6-9d3c-47b72f53b74d",
+    "description": "Pruebas de los 7 microservicios a través del API Gateway (http://localhost:3000) con la API v1 orientada a recursos. Ejecutar las carpetas en orden con el Collection Runner. Postman guarda la cookie de sesión uni_session automáticamente.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -58,12 +58,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/health",
+              "raw": "{{base}}/api/v1/health",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "health"
               ]
             }
@@ -74,7 +75,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
                   "pm.test('Los 7 servicios responden', () => pm.expect(Object.keys(pm.response.json().services)).to.have.length(7));"
                 ]
               }
@@ -82,7 +83,7 @@
           ]
         },
         {
-          "name": "Sin sesión → 401",
+          "name": "Ruta sin versión → 410 Gone",
           "request": {
             "method": "GET",
             "header": [
@@ -101,7 +102,7 @@
                 "equipment"
               ]
             },
-            "description": "El gateway valida la cookie con Identidad antes de enrutar."
+            "description": "Versionamiento: la API sin prefijo se retiró."
           },
           "event": [
             {
@@ -109,7 +110,41 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 401', () => pm.response.to.have.status(401));"
+                  "pm.test('Responde 410', () => pm.expect(pm.response.code).to.be.oneOf([410]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sin sesión → 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/equipment",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "equipment"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 401', () => pm.expect(pm.response.code).to.be.oneOf([401]));"
                 ]
               }
             }
@@ -134,8 +169,7 @@
                 "internal",
                 "equipment"
               ]
-            },
-            "description": "Las rutas /internal solo se usan entre microservicios."
+            }
           },
           "event": [
             {
@@ -143,7 +177,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                  "pm.test('Responde 404', () => pm.expect(pm.response.code).to.be.oneOf([404]));"
                 ]
               }
             }
@@ -155,7 +189,7 @@
       "name": "1. Identidad (PHP + MySQL)",
       "item": [
         {
-          "name": "Login con clave incorrecta → 401",
+          "name": "Iniciar sesión con clave incorrecta → 401",
           "request": {
             "method": "POST",
             "header": [
@@ -169,14 +203,15 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/auth/login",
+              "raw": "{{base}}/api/v1/auth/session",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "auth",
-                "login"
+                "session"
               ]
             },
             "body": {
@@ -195,14 +230,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 401', () => pm.response.to.have.status(401));"
+                  "pm.test('Responde 401', () => pm.expect(pm.response.code).to.be.oneOf([401]));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Login administrador",
+          "name": "Iniciar sesión (administrador)",
           "request": {
             "method": "POST",
             "header": [
@@ -216,14 +251,15 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/auth/login",
+              "raw": "{{base}}/api/v1/auth/session",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "auth",
-                "login"
+                "session"
               ]
             },
             "body": {
@@ -242,8 +278,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Devuelve el usuario sin la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('No devuelve la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
                 ]
               }
             }
@@ -260,13 +296,14 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/auth/me",
+              "raw": "{{base}}/api/v1/users/me",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
-                "auth",
+                "v1",
+                "users",
                 "me"
               ]
             }
@@ -277,7 +314,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
                   "pm.test('Rol administrador', () => pm.expect(pm.response.json().user.role).to.eql('administrador'));"
                 ]
               }
@@ -295,12 +332,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/users",
+              "raw": "{{base}}/api/v1/users",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "users"
               ]
             }
@@ -311,7 +349,41 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Docentes responsables",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/teachers",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "teachers"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                 ]
               }
             }
@@ -320,7 +392,7 @@
         {
           "name": "Cambiar contraseña con la actual incorrecta → 422",
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
               {
                 "key": "X-Requested-With",
@@ -332,13 +404,15 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/auth/password",
+              "raw": "{{base}}/api/v1/users/me/password",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
-                "auth",
+                "v1",
+                "users",
+                "me",
                 "password"
               ]
             },
@@ -358,7 +432,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 422', () => pm.response.to.have.status(422));"
+                  "pm.test('Responde 422', () => pm.expect(pm.response.code).to.be.oneOf([422]));"
                 ]
               }
             }
@@ -380,12 +454,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/equipment",
+              "raw": "{{base}}/api/v1/equipment",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "equipment"
               ]
             }
@@ -396,7 +471,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                 ]
               }
             }
@@ -417,12 +492,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/equipment",
+              "raw": "{{base}}/api/v1/equipment",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "equipment"
               ]
             },
@@ -442,8 +518,44 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Responde 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
                   "pm.collectionVariables.set('equipoId', pm.response.json().equipment.id);\npm.test('Código automático PRO-xxx', () => pm.expect(pm.response.json().equipment.code).to.match(/^PRO-\\d{3}$/));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Consultar el equipo creado",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/equipment/{{equipoId}}",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "equipment",
+                "{{equipoId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Tiene su imagen', () => pm.expect(pm.response.json().equipment.images).to.have.length(1));"
                 ]
               }
             }
@@ -464,12 +576,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/equipment",
+              "raw": "{{base}}/api/v1/equipment",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "equipment"
               ]
             },
@@ -489,16 +602,16 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 422', () => pm.response.to.have.status(422));"
+                  "pm.test('Responde 422', () => pm.expect(pm.response.code).to.be.oneOf([422]));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Estado prestado desde el catálogo → 403",
+          "name": "Poner 'prestado' desde el catálogo → 403",
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
               {
                 "key": "X-Requested-With",
@@ -510,19 +623,20 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/equipment/update",
+              "raw": "{{base}}/api/v1/equipment/{{equipoId}}",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "equipment",
-                "update"
+                "{{equipoId}}"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"id\": {{equipoId}},\n  \"name\": \"Proyector Postman\",\n  \"category\": \"Proyectores\",\n  \"status\": \"prestado\",\n  \"location\": \"Laboratorio 1\",\n  \"description\": \"x\"\n}",
+              "raw": "{\n  \"name\": \"Proyector Postman\",\n  \"category\": \"Proyectores\",\n  \"status\": \"prestado\",\n  \"location\": \"Laboratorio 1\",\n  \"description\": \"x\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -536,7 +650,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 403', () => pm.response.to.have.status(403));"
+                  "pm.test('Responde 403', () => pm.expect(pm.response.code).to.be.oneOf([403]));"
                 ]
               }
             }
@@ -545,7 +659,7 @@
         {
           "name": "Modificar equipo",
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "header": [
               {
                 "key": "X-Requested-With",
@@ -557,19 +671,20 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/equipment/update",
+              "raw": "{{base}}/api/v1/equipment/{{equipoId}}",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "equipment",
-                "update"
+                "{{equipoId}}"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"id\": {{equipoId}},\n  \"name\": \"Proyector Postman editado\",\n  \"category\": \"Proyectores\",\n  \"status\": \"disponible\",\n  \"location\": \"Laboratorio 2\",\n  \"description\": \"Editado desde Postman\"\n}",
+              "raw": "{\n  \"name\": \"Proyector Postman editado\",\n  \"category\": \"Proyectores\",\n  \"status\": \"disponible\",\n  \"location\": \"Laboratorio 2\",\n  \"description\": \"Editado desde Postman\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -583,7 +698,42 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Equipo inexistente → 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/equipment/999999",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "equipment",
+                "999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.expect(pm.response.code).to.be.oneOf([404]));"
                 ]
               }
             }
@@ -595,7 +745,7 @@
       "name": "3. Reservas (NestJS + PostgreSQL)",
       "item": [
         {
-          "name": "Login estudiante",
+          "name": "Iniciar sesión (estudiante)",
           "request": {
             "method": "POST",
             "header": [
@@ -609,14 +759,15 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/auth/login",
+              "raw": "{{base}}/api/v1/auth/session",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "auth",
-                "login"
+                "session"
               ]
             },
             "body": {
@@ -635,42 +786,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Devuelve el usuario sin la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Docentes responsables",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "X-Requested-With",
-                "value": "UniEquipos"
-              }
-            ],
-            "url": {
-              "raw": "{{base}}/api/reservations/teachers",
-              "host": [
-                "{{base}}"
-              ],
-              "path": [
-                "api",
-                "reservations",
-                "teachers"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('No devuelve la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
                 ]
               }
             }
@@ -687,13 +804,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/reservations/availability?startsAt={{inicioReserva}}&endsAt={{finReserva}}",
+              "raw": "{{base}}/api/v1/availability?startsAt={{inicioReserva}}&endsAt={{finReserva}}",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
-                "reservations",
+                "v1",
                 "availability"
               ],
               "query": [
@@ -714,7 +831,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                 ]
               }
             }
@@ -735,12 +852,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/reservations",
+              "raw": "{{base}}/api/v1/reservations",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "reservations"
               ]
             },
@@ -769,7 +887,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Responde 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
                   "pm.collectionVariables.set('reservaId', pm.response.json().reservation.id);"
                 ]
               }
@@ -791,12 +909,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/reservations",
+              "raw": "{{base}}/api/v1/reservations",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "reservations"
               ]
             },
@@ -816,7 +935,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                  "pm.test('Responde 409', () => pm.expect(pm.response.code).to.be.oneOf([409]));"
                 ]
               }
             }
@@ -833,12 +952,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/reservations",
+              "raw": "{{base}}/api/v1/reservations",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "reservations"
               ]
             }
@@ -849,14 +969,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Estudiante no aprueba → 403",
+          "name": "Estudiante sin bandeja de aprobaciones → 403",
           "request": {
             "method": "GET",
             "header": [
@@ -866,12 +986,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/approvals",
+              "raw": "{{base}}/api/v1/approvals",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "approvals"
               ]
             }
@@ -882,14 +1003,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 403', () => pm.response.to.have.status(403));"
+                  "pm.test('Responde 403', () => pm.expect(pm.response.code).to.be.oneOf([403]));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Login docente",
+          "name": "Iniciar sesión (docente)",
           "request": {
             "method": "POST",
             "header": [
@@ -903,14 +1024,15 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/auth/login",
+              "raw": "{{base}}/api/v1/auth/session",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "auth",
-                "login"
+                "session"
               ]
             },
             "body": {
@@ -929,8 +1051,42 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Devuelve el usuario sin la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('No devuelve la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bandeja del docente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/approvals",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "approvals"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                 ]
               }
             }
@@ -951,19 +1107,21 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/approvals/decision",
+              "raw": "{{base}}/api/v1/reservations/{{reservaId}}/decisions",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
-                "approvals",
-                "decision"
+                "v1",
+                "reservations",
+                "{{reservaId}}",
+                "decisions"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reservationId\": {{reservaId}},\n  \"step\": \"docente\",\n  \"outcome\": \"completado\",\n  \"note\": \"\"\n}",
+              "raw": "{\n  \"step\": \"docente\",\n  \"outcome\": \"completado\",\n  \"note\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -977,14 +1135,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Login administrador (jefe de laboratorio)",
+          "name": "Iniciar sesión (administrador = jefe de laboratorio)",
           "request": {
             "method": "POST",
             "header": [
@@ -998,14 +1156,15 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/auth/login",
+              "raw": "{{base}}/api/v1/auth/session",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "auth",
-                "login"
+                "session"
               ]
             },
             "body": {
@@ -1024,8 +1183,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Devuelve el usuario sin la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('No devuelve la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
                 ]
               }
             }
@@ -1046,19 +1205,21 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/approvals/decision",
+              "raw": "{{base}}/api/v1/reservations/{{reservaId}}/decisions",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
-                "approvals",
-                "decision"
+                "v1",
+                "reservations",
+                "{{reservaId}}",
+                "decisions"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reservationId\": {{reservaId}},\n  \"step\": \"jefe_laboratorio\",\n  \"outcome\": \"completado\",\n  \"note\": \"\"\n}",
+              "raw": "{\n  \"step\": \"jefe_laboratorio\",\n  \"outcome\": \"completado\",\n  \"note\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1072,14 +1233,14 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "Login encargado",
+          "name": "Iniciar sesión (encargado)",
           "request": {
             "method": "POST",
             "header": [
@@ -1093,14 +1254,15 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/auth/login",
+              "raw": "{{base}}/api/v1/auth/session",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "auth",
-                "login"
+                "session"
               ]
             },
             "body": {
@@ -1119,8 +1281,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Devuelve el usuario sin la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('No devuelve la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
                 ]
               }
             }
@@ -1141,19 +1303,21 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/approvals/decision",
+              "raw": "{{base}}/api/v1/reservations/{{reservaId}}/decisions",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
-                "approvals",
-                "decision"
+                "v1",
+                "reservations",
+                "{{reservaId}}",
+                "decisions"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reservationId\": {{reservaId}},\n  \"step\": \"encargado_laboratorio\",\n  \"outcome\": \"completado\",\n  \"note\": \"\"\n}",
+              "raw": "{\n  \"step\": \"encargado_laboratorio\",\n  \"outcome\": \"completado\",\n  \"note\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1167,20 +1331,15 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Responde 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
                   "pm.test('Reserva aceptada', () => pm.expect(pm.response.json().reservation.status).to.eql('aceptado'));"
                 ]
               }
             }
           ]
-        }
-      ]
-    },
-    {
-      "name": "4. Préstamos (Rust + PostgreSQL)",
-      "item": [
+        },
         {
-          "name": "Login administrador (modo prueba)",
+          "name": "Decisión sobre reserva inexistente → 404",
           "request": {
             "method": "POST",
             "header": [
@@ -1194,14 +1353,69 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/auth/login",
+              "raw": "{{base}}/api/v1/reservations/999999/decisions",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
+                "reservations",
+                "999999",
+                "decisions"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"step\": \"encargado_laboratorio\",\n  \"outcome\": \"completado\",\n  \"note\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.expect(pm.response.code).to.be.oneOf([404]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Préstamos (Rust + PostgreSQL)",
+      "item": [
+        {
+          "name": "Iniciar sesión (administrador, modo prueba)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/auth/session",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
                 "auth",
-                "login"
+                "session"
               ]
             },
             "body": {
@@ -1220,8 +1434,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Devuelve el usuario sin la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('No devuelve la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
                 ]
               }
             }
@@ -1230,7 +1444,7 @@
         {
           "name": "Devolver sin iniciar → 409",
           "request": {
-            "method": "POST",
+            "method": "PATCH",
             "header": [
               {
                 "key": "X-Requested-With",
@@ -1242,19 +1456,20 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/loans/return",
+              "raw": "{{base}}/api/v1/loans/{{reservaId}}",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "loans",
-                "return"
+                "{{reservaId}}"
               ]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"reservationId\": {{reservaId}},\n  \"photo\": \"{{fotoBase64}}\",\n  \"completeDeviceConfirmed\": true\n}",
+              "raw": "{\n  \"status\": \"devuelto\",\n  \"photo\": \"{{fotoBase64}}\",\n  \"completeDeviceConfirmed\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1268,7 +1483,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                  "pm.test('Responde 409', () => pm.expect(pm.response.code).to.be.oneOf([409]));"
                 ]
               }
             }
@@ -1289,14 +1504,14 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/loans/start",
+              "raw": "{{base}}/api/v1/loans",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
-                "loans",
-                "start"
+                "v1",
+                "loans"
               ]
             },
             "body": {
@@ -1316,7 +1531,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Responde 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
                   "pm.test('En uso', () => pm.expect(pm.response.json().loan.state).to.eql('en_uso'));"
                 ]
               }
@@ -1324,77 +1539,7 @@
           ]
         },
         {
-          "name": "Lista de préstamos",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "X-Requested-With",
-                "value": "UniEquipos"
-              }
-            ],
-            "url": {
-              "raw": "{{base}}/api/loans",
-              "host": [
-                "{{base}}"
-              ],
-              "path": [
-                "api",
-                "loans"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Foto de inicio",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "X-Requested-With",
-                "value": "UniEquipos"
-              }
-            ],
-            "url": {
-              "raw": "{{base}}/api/loans/{{reservaId}}/photos/inicio",
-              "host": [
-                "{{base}}"
-              ],
-              "path": [
-                "api",
-                "loans",
-                "{{reservaId}}",
-                "photos",
-                "inicio"
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Es JPEG', () => pm.expect(pm.response.headers.get('Content-Type')).to.eql('image/jpeg'));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Devolver préstamo",
+          "name": "Repetir el inicio (idempotente) → 200",
           "request": {
             "method": "POST",
             "header": [
@@ -1408,14 +1553,14 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/loans/return",
+              "raw": "{{base}}/api/v1/loans",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
-                "loans",
-                "return"
+                "v1",
+                "loans"
               ]
             },
             "body": {
@@ -1434,7 +1579,127 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lista de préstamos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/loans",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "loans"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Foto de inicio",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/loans/{{reservaId}}/photos/inicio",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "loans",
+                "{{reservaId}}",
+                "photos",
+                "inicio"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Es JPEG', () => pm.expect(pm.response.headers.get('Content-Type')).to.eql('image/jpeg'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Devolver préstamo",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/loans/{{reservaId}}",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "loans",
+                "{{reservaId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"devuelto\",\n  \"photo\": \"{{fotoBase64}}\",\n  \"completeDeviceConfirmed\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
                   "pm.test('Devuelto', () => pm.expect(pm.response.json().loan.state).to.eql('devuelto'));"
                 ]
               }
@@ -1447,7 +1712,7 @@
       "name": "5. Mantenimiento (Bun + SQLite)",
       "item": [
         {
-          "name": "Equipos en revisión",
+          "name": "Unidades en revisión",
           "request": {
             "method": "GET",
             "header": [
@@ -1457,12 +1722,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/maintenance",
+              "raw": "{{base}}/api/v1/maintenance",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "maintenance"
               ]
             }
@@ -1473,7 +1739,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
                   "const e = pm.response.json().equipment.find(x => x.id == pm.collectionVariables.get('equipoId'));\npm.test('El equipo devuelto está en revisión', () => pm.expect(e).to.exist);\nif (e) pm.collectionVariables.set('loanId', e.loanId);"
                 ]
               }
@@ -1481,7 +1747,7 @@
           ]
         },
         {
-          "name": "Completar revisión",
+          "name": "Registrar revisión",
           "request": {
             "method": "POST",
             "header": [
@@ -1495,14 +1761,15 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/maintenance/complete",
+              "raw": "{{base}}/api/v1/maintenance/reviews",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "maintenance",
-                "complete"
+                "reviews"
               ]
             },
             "body": {
@@ -1521,7 +1788,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));"
                 ]
               }
             }
@@ -1538,12 +1805,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/maintenance/reviews",
+              "raw": "{{base}}/api/v1/maintenance/reviews",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "maintenance",
                 "reviews"
               ]
@@ -1555,7 +1823,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                 ]
               }
             }
@@ -1577,12 +1845,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/reports",
+              "raw": "{{base}}/api/v1/reports",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "reports"
               ]
             }
@@ -1593,7 +1862,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                 ]
               }
             }
@@ -1610,12 +1879,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/reports?equipmentId={{equipoId}}",
+              "raw": "{{base}}/api/v1/reports?equipmentId={{equipoId}}",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "reports"
               ],
               "query": [
@@ -1632,7 +1902,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
                   "pm.test('Un préstamo y una revisión', () => { const d = pm.response.json(); pm.expect(d.equipment[0].totalLoans).to.eql(1); pm.expect(d.equipment[0].totalReviews).to.eql(1); });"
                 ]
               }
@@ -1640,7 +1910,7 @@
           ]
         },
         {
-          "name": "Exportar Excel",
+          "name": "Reporte en Excel",
           "request": {
             "method": "GET",
             "header": [
@@ -1650,14 +1920,15 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/reports/export",
+              "raw": "{{base}}/api/v1/reports/excel",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "reports",
-                "export"
+                "excel"
               ]
             }
           },
@@ -1667,7 +1938,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                 ]
               }
             }
@@ -1684,12 +1955,13 @@
               }
             ],
             "url": {
-              "raw": "{{base}}/api/reports?equipmentId=99999",
+              "raw": "{{base}}/api/v1/reports?equipmentId=99999",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "reports"
               ],
               "query": [
@@ -1706,7 +1978,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 422', () => pm.response.to.have.status(422));"
+                  "pm.test('Responde 422', () => pm.expect(pm.response.code).to.be.oneOf([422]));"
                 ]
               }
             }
@@ -1720,36 +1992,24 @@
         {
           "name": "Deshabilitar equipo de prueba",
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [
               {
                 "key": "X-Requested-With",
                 "value": "UniEquipos"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
               }
             ],
             "url": {
-              "raw": "{{base}}/api/equipment/disable",
+              "raw": "{{base}}/api/v1/equipment/{{equipoId}}",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "equipment",
-                "disable"
+                "{{equipoId}}"
               ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"id\": {{equipoId}}\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
             }
           },
           "event": [
@@ -1758,7 +2018,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                 ]
               }
             }
@@ -1767,36 +2027,24 @@
         {
           "name": "Cerrar sesión",
           "request": {
-            "method": "POST",
+            "method": "DELETE",
             "header": [
               {
                 "key": "X-Requested-With",
                 "value": "UniEquipos"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
               }
             ],
             "url": {
-              "raw": "{{base}}/api/auth/logout",
+              "raw": "{{base}}/api/v1/auth/session",
               "host": [
                 "{{base}}"
               ],
               "path": [
                 "api",
+                "v1",
                 "auth",
-                "logout"
+                "session"
               ]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
             }
           },
           "event": [
@@ -1805,7 +2053,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                 ]
               }
             }

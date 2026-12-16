@@ -14,7 +14,7 @@ try {
         Response::json(['message'=>'Acceso interno no autorizado.'], 403);
     }
     $input = [];
-    if ($method === 'POST') {
+    if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
         try {
             $json = json_decode(file_get_contents('php://input') ?: '{}', false, 16, JSON_THROW_ON_ERROR);
         } catch (JsonException $error) { Response::json(['message'=>'JSON inválido.'], 422); }
@@ -27,14 +27,20 @@ try {
     if ($method === 'GET' && $path === '/internal/verify') $app['internal']->verify($token);
     if ($method === 'GET' && $path === '/internal/teachers') $app['internal']->teachers();
     if ($method === 'GET' && preg_match('#^/internal/users/([1-9][0-9]*)$#', $path, $matches)) $app['internal']->user((int)$matches[1]);
-    // Rutas públicas (a través del gateway)
-    if ($method === 'POST' && $path === '/api/auth/login') $app['auth']->login($input);
-    if ($method === 'POST' && $path === '/api/auth/logout') $app['auth']->logout($token);
+    // API v1 (a través del gateway). La sesión es un recurso: se crea al iniciar y se elimina al salir.
+    if ($method === 'POST' && $path === '/api/v1/auth/session') $app['auth']->login($input);
+    if ($method === 'DELETE' && $path === '/api/v1/auth/session') $app['auth']->logout($token);
     $user = $app['currentUser']->execute($token);
-    if ($method === 'GET' && $path === '/api/auth/me') Response::json(['user'=>$user->publicData()]);
-    if ($method === 'POST' && $path === '/api/auth/password') $app['passwords']->change($user, $input);
-    if ($method === 'GET' && $path === '/api/users') Response::json(['users'=>$app['users']->execute($user)]);
-    if ($method === 'POST' && $path === '/api/users/reset-password') $app['passwords']->reset($user, $input);
+    if ($method === 'GET' && $path === '/api/v1/users/me') Response::json(['user'=>$user->publicData()]);
+    if ($method === 'PUT' && $path === '/api/v1/users/me/password') $app['passwords']->change($user, $input);
+    if ($method === 'GET' && $path === '/api/v1/users') Response::json(['users'=>$app['users']->execute($user)]);
+    if ($method === 'POST' && preg_match('#^/api/v1/users/([1-9][0-9]*)/password-resets$#', $path, $matches)) {
+        $app['passwords']->reset($user, ['userId'=>(int)$matches[1]]);
+    }
+    // Docentes activos para elegir responsable de una reserva (solo id y nombre).
+    if ($method === 'GET' && $path === '/api/v1/teachers') {
+        Response::json(['teachers'=>array_map(static fn(array $t): array => ['id'=>(int)$t['id'], 'name'=>$t['name']], $app['teachersRepository']->teachers())]);
+    }
     Response::json(['message'=>'Ruta no encontrada.'], 404);
 } catch (AuthenticationFailed $error) { Response::json(['message'=>$error->getMessage()], 401);
 } catch (Conflict $error) { Response::json(['message'=>$error->getMessage()], 409);

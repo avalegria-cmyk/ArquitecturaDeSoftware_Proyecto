@@ -25,13 +25,14 @@ export const mantenimientoRouter = (app: FastifyInstance) => {
 
   app.get("/health", async () => ({ status: "ok", service: "mantenimiento" }));
 
-  app.get("/api/maintenance", async (req) => ({ equipment: await controlador.pendientes(usuario(req)) }));
+  // API v1. Las unidades en revisión y las revisiones son recursos; registrar una revisión es crearla.
+  app.get("/api/v1/maintenance", async (req) => ({ equipment: await controlador.pendientes(usuario(req)) }));
 
-  app.post("/api/maintenance/complete", async (req) => controlador.completar(usuario(req), req.body));
+  app.post("/api/v1/maintenance/reviews", async (req, res) => res.code(201).send(await controlador.completar(usuario(req), req.body)));
 
-  app.get("/api/maintenance/reviews", async (req) => controlador.historial(usuario(req)));
+  app.get("/api/v1/maintenance/reviews", async (req) => controlador.historial(usuario(req)));
 
-  app.get<{ Params: { id: string } }>("/api/maintenance/reviews/:id/photo", async (req, res) => {
+  app.get<{ Params: { id: string } }>("/api/v1/maintenance/reviews/:id/photo", async (req, res) => {
     const bytes = controlador.foto(usuario(req), Number(req.params.id));
     return res.header("Content-Type", "image/jpeg").header("Cache-Control", "private, no-store")
       .header("X-Content-Type-Options", "nosniff").send(Buffer.from(bytes));

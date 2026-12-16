@@ -2,7 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { Equipo, publico, type EquipoDoc, type Estado } from '#models/equipo'
 import { Imagen } from '#models/imagen'
 import { siguiente } from '#models/contador'
-import { conflicto, invalido, prohibido } from '#exceptions/errores'
+import { conflicto, invalido, noEncontrado, prohibido } from '#exceptions/errores'
 import { puedeGestionarEquipos, type Usuario } from '#middleware/usuario_middleware'
 import { siguienteCodigo } from '#services/codigo_equipo'
 import { decodificar, prepararFoto } from '#services/foto'
@@ -10,7 +10,7 @@ import { estadoDeshabilitado, siguienteEstado } from '#services/estado_equipo'
 import { publicar } from '#services/eventos'
 import { validarAlta, validarEdicion, validarId } from '#validators/equipo'
 
-const imagenUrl = (id: number) => ({ id, url: `/api/equipment/images/${id}` })
+const imagenUrl = (id: number) => ({ id, url: `/api/v1/equipment-images/${id}` })
 
 function autorizar(usuario: Usuario, mensaje: string) {
   if (!puedeGestionarEquipos(usuario)) throw prohibido(mensaje)
@@ -27,7 +27,7 @@ async function guardarFotos(equipmentId: number, lista: { bytes: Buffer }[]) {
 }
 
 export default class EquiposController {
-  /** GET /api/equipment: catálogo completo con las URL de sus imágenes. */
+  /** GET /api/v1/equipment: catálogo completo con las URL de sus imágenes. */
   async index() {
     const [equipos, imagenes] = await Promise.all([
       Equipo.find().sort({ code: 1 }).lean<EquipoDoc[]>(),
@@ -40,7 +40,15 @@ export default class EquiposController {
     return { equipment: equipos.map((e) => ({ ...publico(e), images: porEquipo.get(e.id) ?? [] })) }
   }
 
-  /** POST /api/equipment: alta de una unidad con hasta 5 imágenes. */
+  /** GET /api/v1/equipment/:id */
+  async show({ params }: HttpContext) {
+    const equipo = await Equipo.findOne({ id: Number(params.id) }).lean<EquipoDoc>()
+    if (!equipo) throw noEncontrado('El equipo no existe.')
+    const imagenes = await Imagen.find({ equipmentId: equipo.id }, { id: 1 }).sort({ id: 1 }).lean<{ id: number }[]>()
+    return { equipment: { ...publico(equipo), images: imagenes.map((i) => imagenUrl(i.id)) } }
+  }
+
+  /** POST /api/v1/equipment: alta de una unidad con hasta 5 imágenes. */
   async store({ request, response, usuario }: HttpContext) {
     autorizar(usuario, 'Solo el administrador y el encargado pueden agregar equipos.')
     const datos = await request.validateUsing(validarAlta)
@@ -66,13 +74,13 @@ export default class EquiposController {
     return response.status(201).send({ equipment: { ...publico(equipo.toObject() as EquipoDoc), images: [] } })
   }
 
-  /** POST /api/equipment/update: datos, estado e imágenes. */
-  async update({ request, usuario }: HttpContext) {
+  /** PUT /api/v1/equipment/:id: datos, estado e imágenes. */
+  async update({ request, params, usuario }: HttpContext) {
     autorizar(usuario, 'Solo administrador y encargado pueden modificar o deshabilitar equipos.')
-    const datos = await request.validateUsing(validarEdicion)
+    const datos = await validarEdicion.validate({ ...request.body(), id: Number(params.id) })
     const preparadas = fotos(datos.photos)
     const actual = await Equipo.findOne({ id: datos.id }).lean<EquipoDoc>()
-    if (!actual) throw invalido('El equipo no existe.')
+    if (!actual) throw noEncontrado('El equipo no existe.')
     const estado = siguienteEstado(actual.status, datos.status as Estado)
     const quitar = datos.removeImageIds ?? []
     const restantes = await Imagen.countDocuments({ equipmentId: actual.id, id: { $nin: quitar } })
@@ -93,12 +101,12 @@ export default class EquiposController {
     return { message: 'Equipo modificado.' }
   }
 
-  /** POST /api/equipment/disable: baja lógica; el historial se conserva. */
-  async disable({ request, usuario }: HttpContext) {
+  /** DELETE /api/v1/equipment/:id: baja lógica; el historial se conserva. */
+  async disable({ params, usuario }: HttpContext) {
     autorizar(usuario, 'Solo administrador y encargado pueden modificar o deshabilitar equipos.')
-    const { id } = await request.validateUsing(validarId)
+    const { id } = await validarId.validate({ id: Number(params.id) })
     const actual = await Equipo.findOne({ id }).lean<EquipoDoc>()
-    if (!actual) throw invalido('El equipo no existe.')
+    if (!actual) throw noEncontrado('El equipo no existe.')
     const estado = estadoDeshabilitado(actual.status)
     if (estado !== actual.status) {
       const cambio = await Equipo.updateOne({ id, status: actual.status }, { $set: { status: estado } })
@@ -108,10 +116,10 @@ export default class EquiposController {
     return { message: 'Equipo deshabilitado. Su historial se conserva.' }
   }
 
-  /** GET /api/equipment/images/:id */
+  /** GET /api/v1/equipment-images/:id */
   async image({ params, response }: HttpContext) {
     const imagen = await Imagen.findOne({ id: Number(params.id) }).lean<{ content: { buffer: Uint8Array } | Buffer }>()
-    if (!imagen) throw invalido('La imagen no existe.')
+    if (!imagen) throw noEncontrado('La imagen no existe.')
     const contenido = Buffer.isBuffer(imagen.content) ? imagen.content : Buffer.from(imagen.content.buffer)
     response.header('Content-Type', 'image/jpeg')
     response.header('Cache-Control', 'private, no-store')

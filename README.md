@@ -48,7 +48,27 @@ identidad_db  catalogo_db    reservas_db  prestamos_db mantenimiento.db  reporte
 - **Resiliencia.** Circuit Breaker y Retry en el gateway (Resilience4j), Circuit Breaker propio en Reservas → Catálogo/Identidad, timeouts en todas las llamadas y degradación controlada (si Catálogo no responde, Reservas muestra la copia local del equipo).
 - **Saga con compensación.** Al iniciar un préstamo, primero se guarda en `prestamos_db`, después Catálogo marca la unidad como prestada y, si algo falla, se compensa (`/release`). Mantenimiento hace lo mismo al habilitar una unidad.
 - **Consistencia eventual.** Préstamos informa a Reservas cuando inicia o termina un préstamo (con reintentos), y la bitácora y los avisos llegan por RabbitMQ unos milisegundos después de cada acción.
-- **Composición de APIs.** Reportes arma el historial pidiendo datos a Catálogo, Préstamos, Reservas y Mantenimiento (reemplaza los JOIN del monolito). `GET /api/health` en el gateway agrega el estado de todos los servicios.
+- **Composición de APIs.** Reportes arma el historial pidiendo datos a Catálogo, Préstamos, Reservas y Mantenimiento (reemplaza los JOIN del monolito). `GET /api/v1/health` en el gateway agrega el estado de todos los servicios.
+
+### API v1: diseño RESTful y OpenAPI
+
+La API está **orientada a recursos**: las rutas usan sustantivos y la acción la indica el método HTTP (GET consulta, POST crea, PUT reemplaza, PATCH modifica una parte, DELETE elimina o da de baja). Todas llevan la versión en la ruta (`/api/v1`). Las rutas antiguas sin versión responden **410 Gone**, así se puede publicar una `v2` sin romper a quien use la `v1`.
+
+| Recurso | Ruta v1 | Servicio |
+|---|---|---|
+| Sesión | `POST` / `DELETE /api/v1/auth/session` | Identidad |
+| Usuarios | `GET /api/v1/users`, `GET /api/v1/users/me`, `PUT /api/v1/users/me/password`, `POST /api/v1/users/{id}/password-resets` | Identidad |
+| Docentes | `GET /api/v1/teachers` | Identidad |
+| Equipos | `GET`/`POST /api/v1/equipment`, `GET`/`PUT`/`DELETE /api/v1/equipment/{id}`, `GET /api/v1/equipment-images/{id}` | Catálogo |
+| Reservas | `GET`/`POST /api/v1/reservations`, `POST /api/v1/reservations/{id}/decisions`, `GET /api/v1/approvals`, `GET /api/v1/availability` | Reservas |
+| Préstamos | `GET`/`POST /api/v1/loans`, `PATCH /api/v1/loans/{id}`, `GET /api/v1/loans/{id}/photos/{fase}` | Préstamos |
+| Mantenimiento | `GET /api/v1/maintenance`, `GET`/`POST /api/v1/maintenance/reviews`, `GET /api/v1/maintenance/reviews/{id}/photo` | Mantenimiento |
+| Reportes | `GET /api/v1/reports`, `GET /api/v1/reports/excel` | Reportes |
+| Tiempo real | `GET /api/v1/events` (SSE) | Notificaciones |
+
+Códigos de respuesta: `200` correcto, `201` recurso creado, `401` sin sesión, `403` sin permiso, `404` recurso inexistente, `409` conflicto de estado (por ejemplo, un horario ocupado), `410` versión retirada, `422` datos no válidos, `429` demasiados intentos y `503` servicio no disponible. Todos los errores tienen la forma `{ "message": "..." }`.
+
+**API-First con OpenAPI.** Cada servicio tiene su contrato `openapi.yaml` (OpenAPI 3.1) junto a su código: es el acuerdo entre frontend, backend y pruebas. **Swagger UI** ([localhost:8088/docs](http://localhost:8088/docs/)) muestra los 8 contratos y permite probar cada ruta con la sesión de la aplicación. La colección de Postman se genera con `docs/postman/generar_coleccion.py`.
 
 ### Migración con el patrón Strangler
 
@@ -84,7 +104,8 @@ docker compose --profile migracion run --rm migracion
 |---|---|
 | [localhost:8088](http://localhost:8088) | Aplicación |
 | [localhost:3000](http://localhost:3000) | API Gateway (Postman) |
-| [localhost:3000/api/health](http://localhost:3000/api/health) | Estado de todos los microservicios |
+| [localhost:3000/api/v1/health](http://localhost:3000/api/v1/health) | Estado de todos los microservicios |
+| [localhost:8088/docs](http://localhost:8088/docs/) | Swagger UI: documentación y pruebas de la API v1 |
 | [localhost:8089](http://localhost:8089) | phpMyAdmin (MySQL de Identidad y Reportes) |
 | [localhost:15672](http://localhost:15672) | Panel de RabbitMQ (usuario `uniequipos`, clave `RABBITMQ_PASSWORD` del `.env`) |
 

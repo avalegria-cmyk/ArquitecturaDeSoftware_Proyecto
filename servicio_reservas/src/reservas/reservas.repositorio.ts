@@ -99,8 +99,8 @@ export class ReservasRepositorio {
             id: Number(r.loan_id),
             startedAt: iso(r.loan_started_at)!,
             returnedAt: iso(r.loan_returned_at),
-            startPhotoUrl: `/api/loans/${id}/photos/inicio`,
-            returnPhotoUrl: r.loan_returned_at ? `/api/loans/${id}/photos/devolucion` : null,
+            startPhotoUrl: `/api/v1/loans/${id}/photos/inicio`,
+            returnPhotoUrl: r.loan_returned_at ? `/api/v1/loans/${id}/photos/devolucion` : null,
           }
         : null,
     };

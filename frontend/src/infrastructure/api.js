@@ -3,7 +3,7 @@ export async function request(path, options = {}) {
   const { notifySessionExpiry = true, ...fetchOptions } = options;
   let response;
   try {
-    response = await fetch(`/api${path}`, {
+    response = await fetch(`/api/v1${path}`, {
       credentials: "same-origin",
       ...fetchOptions,
       headers: {
@@ -33,7 +33,7 @@ export async function request(path, options = {}) {
     if (
       notifySessionExpiry &&
       response.status === 401 &&
-      path !== "/auth/login"
+      path !== "/auth/session"
     )
       window.dispatchEvent(new Event("session-expired"));
     throw error;
@@ -47,7 +47,7 @@ export const api = {
     let response;
     try {
       response = await fetch(
-        `/api/reports/export${id ? `?equipmentId=${id}` : ""}`,
+        `/api/v1/reports/excel${id ? `?equipmentId=${id}` : ""}`,
         { credentials: "same-origin" },
       );
     } catch {
@@ -68,58 +68,57 @@ export const api = {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   },
-  me: () => request("/auth/me", { notifySessionExpiry: false }),
+  me: () => request("/users/me", { notifySessionExpiry: false }),
   login: (email, password) =>
-    request("/auth/login", {
+    request("/auth/session", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
-  logout: () => request("/auth/logout", { method: "POST", body: "{}" }),
+  logout: () => request("/auth/session", { method: "DELETE" }),
   equipment: () => request("/equipment"),
   users: () => request("/users"),
   changePassword: (input) =>
-    request("/auth/password", { method: "POST", body: JSON.stringify(input) }),
+    request("/users/me/password", { method: "PUT", body: JSON.stringify(input) }),
   resetPassword: (userId) =>
-    request("/users/reset-password", {
-      method: "POST",
-      body: JSON.stringify({ userId }),
-    }),
-  updateEquipment: (input) =>
-    request("/equipment/update", {
-      method: "POST",
+    request(`/users/${userId}/password-resets`, { method: "POST" }),
+  updateEquipment: ({ id, ...input }) =>
+    request(`/equipment/${id}`, {
+      method: "PUT",
       body: JSON.stringify(input),
     }),
   disableEquipment: (id) =>
-    request("/equipment/disable", {
-      method: "POST",
-      body: JSON.stringify({ id }),
-    }),
+    request(`/equipment/${id}`, { method: "DELETE" }),
   createEquipment: (equipment) =>
     request("/equipment", { method: "POST", body: JSON.stringify(equipment) }),
   reservations: () => request("/reservations"),
   completeMaintenance: (input) =>
-    request("/maintenance/complete", {
+    request("/maintenance/reviews", {
       method: "POST",
       body: JSON.stringify(input),
     }),
   maintenanceReviews: () => request("/maintenance/reviews"),
   maintenance: () => request("/maintenance"),
   loans: () => request("/loans"),
-  recordLoan: (phase, payload) =>
-    request(phase === "inicio" ? "/loans/start" : "/loans/return", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    }),
+  recordLoan: (phase, { reservationId, ...payload }) =>
+    phase === "inicio"
+      ? request("/loans", {
+          method: "POST",
+          body: JSON.stringify({ reservationId, ...payload }),
+        })
+      : request(`/loans/${reservationId}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "devuelto", ...payload }),
+        }),
   approvals: () => request("/approvals"),
-  reviewReservation: (decision) =>
-    request("/approvals/decision", {
+  reviewReservation: ({ reservationId, ...decision }) =>
+    request(`/reservations/${reservationId}/decisions`, {
       method: "POST",
       body: JSON.stringify(decision),
     }),
-  responsibleTeachers: () => request("/reservations/teachers"),
+  responsibleTeachers: () => request("/teachers"),
   availability: (interval = {}) =>
     request(
-      `/reservations/availability${Object.keys(interval).length ? "?" + new URLSearchParams(interval) : ""}`,
+      `/availability${Object.keys(interval).length ? "?" + new URLSearchParams(interval) : ""}`,
     ),
   createReservation: (reservation) =>
     request("/reservations", {

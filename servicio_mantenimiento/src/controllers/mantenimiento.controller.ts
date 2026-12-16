@@ -1,7 +1,7 @@
 import { Revisiones } from "../models/revision.model";
 import { Catalogo, Prestamos } from "../services/clientes";
 import { publicar } from "../services/eventos";
-import { invalido, prohibido } from "../services/errores";
+import { HttpError, invalido, prohibido } from "../services/errores";
 import { decodificar, prepararFoto } from "../services/foto";
 
 export interface Usuario { id: number; role: string; name: string }
@@ -31,7 +31,7 @@ export function validarRevision(datos: any): { equipmentId: number; loanId: numb
   return { equipmentId, loanId, comments, photo: texto("photo") };
 }
 
-/** GET /api/maintenance: unidades en revisión con su último préstamo (Catálogo + Préstamos). */
+/** GET /api/v1/maintenance: unidades en revisión con su último préstamo (Catálogo + Préstamos). */
 export async function pendientes(usuario: Usuario) {
   if (!gestiona(usuario)) throw prohibido("Solo administrador y encargado pueden consultar mantenimiento.");
   const equipos = await Catalogo.enMantenimiento();
@@ -45,15 +45,15 @@ export async function pendientes(usuario: Usuario) {
       requester: devuelto?.requesterName ?? null, reservationId: devuelto?.reservationId ?? null,
       loan: devuelto ? {
         startedAt: devuelto.startedAt, returnedAt: devuelto.returnedAt,
-        startPhotoUrl: `/api/loans/${devuelto.reservationId}/photos/inicio`,
-        returnPhotoUrl: `/api/loans/${devuelto.reservationId}/photos/devolucion`,
+        startPhotoUrl: `/api/v1/loans/${devuelto.reservationId}/photos/inicio`,
+        returnPhotoUrl: `/api/v1/loans/${devuelto.reservationId}/photos/devolucion`,
       } : null,
     };
   });
   return filas.sort((a, b) => (b.loan?.returnedAt ?? "").localeCompare(a.loan?.returnedAt ?? "") || a.code.localeCompare(b.code));
 }
 
-/** POST /api/maintenance/complete: revisión con foto; el equipo vuelve a estar disponible. */
+/** POST /api/v1/maintenance/reviews: revisión con foto; el equipo vuelve a estar disponible. */
 export async function completar(usuario: Usuario, datos: unknown) {
   const revision = validarRevision(datos);
   const bytes = decodificar(revision.photo, "La foto no es válida o supera 4 MB.");
@@ -79,20 +79,20 @@ export async function completar(usuario: Usuario, datos: unknown) {
   return { message: "Revisión registrada. Equipo disponible." };
 }
 
-/** GET /api/maintenance/reviews */
+/** GET /api/v1/maintenance/reviews */
 export function historial(usuario: Usuario) {
   autorizarRevision(usuario);
   return {
     reviews: Revisiones.todas().map((r) => ({
       id: r.id, code: r.equipment_code, name: r.equipment_name, comments: r.comments, reviewer: r.reviewer_name,
-      reviewedAt: r.reviewed_at, photoUrl: `/api/maintenance/reviews/${r.id}/photo`,
+      reviewedAt: r.reviewed_at, photoUrl: `/api/v1/maintenance/reviews/${r.id}/photo`,
     })),
   };
 }
 
 export function foto(usuario: Usuario, id: number) {
   autorizarRevision(usuario);
-  return Revisiones.foto(id) ?? (() => { throw invalido("La foto no existe."); })();
+  return Revisiones.foto(id) ?? (() => { throw new HttpError(404, "La foto no existe."); })();
 }
 
 /** GET /internal/reviews?equipmentId= (Reportes) */
@@ -100,7 +100,7 @@ export function internas(equipmentId?: number) {
   return {
     reviews: Revisiones.todas(equipmentId).map((r) => ({
       id: r.id, equipmentId: r.equipment_id, code: r.equipment_code, name: r.equipment_name, comments: r.comments,
-      reviewer: r.reviewer_name, reviewedAt: r.reviewed_at, photoUrl: `/api/maintenance/reviews/${r.id}/photo`,
+      reviewer: r.reviewer_name, reviewedAt: r.reviewed_at, photoUrl: `/api/v1/maintenance/reviews/${r.id}/photo`,
     })),
   };
 }

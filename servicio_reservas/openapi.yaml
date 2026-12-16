@@ -1,0 +1,253 @@
+openapi: 3.1.0
+info:
+  title: UniEquipos · Reservas
+  version: 1.0.0
+  description: |
+    Microservicio de **Reservas y aprobaciones** (NestJS + PostgreSQL `reservas_db`).
+    Solicitudes con horario y aprobación en tres fases: docente → jefe de laboratorio → encargado.
+
+    Las fechas de entrada se envían en hora local de Ecuador (`2027-01-15T08:00`)
+    y las respuestas vienen en UTC (`2027-01-15T13:00:00Z`).
+servers:
+  - url: /
+    description: API Gateway a través del frontend (http://localhost:8088)
+  - url: http://localhost:3000
+    description: API Gateway directo
+tags:
+  - name: Reservas
+  - name: Aprobaciones
+security:
+  - cookieSesion: []
+paths:
+  /api/v1/reservations:
+    get:
+      tags: [Reservas]
+      summary: Mis reservas
+      responses:
+        '200':
+          description: Reservas del usuario, de la más reciente a la más antigua
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reservations:
+                    type: array
+                    items: { $ref: '#/components/schemas/Reserva' }
+                  serverNow: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+    post:
+      tags: [Reservas]
+      summary: Solicitar una reserva
+      description: |
+        Solo estudiantes y docentes. Consulta a Catálogo que el equipo esté disponible y a Identidad
+        que el docente sea válido. `requestKey` evita duplicados si la petición se reintenta.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [equipmentId, teacherId, startsAt, endsAt, purpose, requestKey]
+              properties:
+                equipmentId: { type: integer, minimum: 1, example: 5 }
+                teacherId: { type: integer, minimum: 1, example: 9 }
+                startsAt: { type: string, pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$', example: '2027-01-15T08:00' }
+                endsAt: { type: string, pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$', example: '2027-01-15T10:00' }
+                purpose: { type: string, maxLength: 1000, example: Práctica de redes }
+                requestKey: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Reserva enviada (o la misma reserva si se repitió `requestKey`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reservation:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      status: { $ref: '#/components/schemas/EstadoReserva' }
+                  message: { type: string }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/reservations/{id}/decisions:
+    post:
+      tags: [Aprobaciones]
+      summary: Registrar la decisión de una fase
+      description: |
+        El docente decide la fase `docente` (solo en sus reservas), el administrador la de
+        `jefe_laboratorio` y el encargado la de `encargado_laboratorio`. Rechazar exige una nota.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [step, outcome, note]
+              properties:
+                step: { type: string, enum: [docente, jefe_laboratorio, encargado_laboratorio] }
+                outcome: { type: string, enum: [completado, rechazado] }
+                note: { type: string, maxLength: 1000 }
+      responses:
+        '201':
+          description: Decisión registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reservation:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      status: { $ref: '#/components/schemas/EstadoReserva' }
+                      step: { type: string }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /api/v1/approvals:
+    get:
+      tags: [Aprobaciones]
+      summary: Bandeja de aprobaciones
+      description: Reservas que corresponden a la fase del rol, con `canDecide` cuando le toca decidir.
+      responses:
+        '200':
+          description: Bandeja
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reservations:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Reserva'
+                        - type: object
+                          properties:
+                            canDecide: { type: boolean }
+                            reviewStage: { type: string }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+  /api/v1/availability:
+    get:
+      tags: [Reservas]
+      summary: Equipos disponibles en un horario
+      parameters:
+        - name: startsAt
+          in: query
+          schema: { type: string, example: '2027-01-15T08:00' }
+        - name: endsAt
+          in: query
+          schema: { type: string, example: '2027-01-15T10:00' }
+      responses:
+        '200':
+          description: Equipos disponibles (sin horario, todos los habilitados)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipment: { type: array, items: { type: object } }
+                  intervalChecked: { type: boolean }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: uni_session
+  schemas:
+    EstadoReserva:
+      type: string
+      enum: [en_revision, aceptado, rechazado]
+    Persona:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string }
+    Paso:
+      type: object
+      properties:
+        key: { type: string, enum: [enviado, docente, jefe_laboratorio, encargado_laboratorio] }
+        label: { type: string }
+        state: { type: string, enum: [pendiente, completado, rechazado] }
+        current: { type: boolean }
+        at: { type: [string, 'null'], format: date-time }
+        actor: { type: [string, 'null'] }
+        note: { type: [string, 'null'] }
+    Reserva:
+      type: object
+      properties:
+        id: { type: integer, example: 3 }
+        reference: { type: string, example: RES-00003 }
+        requester: { $ref: '#/components/schemas/Persona' }
+        teacher: { $ref: '#/components/schemas/Persona' }
+        equipment:
+          type: object
+          properties:
+            id: { type: integer }
+            code: { type: string }
+            name: { type: string }
+            category: { type: string }
+            location: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        createdAt: { type: string, format: date-time }
+        purpose: { type: string }
+        status: { $ref: '#/components/schemas/EstadoReserva' }
+        equipmentStatus: { type: [string, 'null'], description: Estado actual en Catálogo (null si no respondió) }
+        loan: { type: [object, 'null'], description: Copia del préstamo que informa el servicio de Préstamos }
+        timeline:
+          type: array
+          items: { $ref: '#/components/schemas/Paso' }
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+  responses:
+    NoAutorizado:
+      description: Sin sesión válida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Prohibido:
+      description: El rol no puede hacer esta operación
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoEncontrado:
+      description: La reserva no existe
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflicto:
+      description: El horario se cruza, el equipo ya no está disponible o la fase ya fue atendida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Invalido:
+      description: Datos no válidos
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoDisponible:
+      description: Catálogo o Identidad no respondieron (Circuit Breaker)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

@@ -38,17 +38,19 @@ docker compose --profile migracion run --rm migracion
 > docker compose up --build -d
 > ```
 
-La primera construcción tarda varios minutos. Para comprobar que todo arrancó, abre [localhost:3000/api/health](http://localhost:3000/api/health): los 7 servicios deben decir `ok`.
+La primera construcción tarda varios minutos. Para comprobar que todo arrancó, abre [localhost:3000/api/v1/health](http://localhost:3000/api/v1/health): los 7 servicios deben decir `ok`.
 
 ## 2. Pruebas automáticas con Postman
 
 1. En Postman, importa `docs/postman/UniEquipos-Microservicios.postman_collection.json`.
 2. Abre la colección y elige **Run collection**. Ejecuta todas las carpetas en orden (0 a 7).
-3. Resultado esperado: 41 peticiones y 56 verificaciones en verde.
+3. Resultado esperado: 47 peticiones y 63 verificaciones en verde.
+
+También puedes probar cada ruta desde **Swagger UI** en [localhost:8088/docs](http://localhost:8088/docs/): elige el servicio arriba a la derecha, inicia sesión con `POST /api/v1/auth/session` (*Try it out → Execute*) y luego prueba las demás rutas. Comprueba también que una ruta sin versión, como `/api/equipment`, responda **410**.
 
 La colección recorre el ciclo completo: crea un equipo, lo reserva un estudiante, lo aprueban el docente, el jefe y el encargado, se presta y se devuelve con foto, se revisa en mantenimiento y aparece en el reporte. Al final deshabilita el equipo de prueba. Se puede ejecutar varias veces.
 
-Si haces peticiones a mano a `http://localhost:3000`, todo `POST` necesita las cabeceras `X-Requested-With: UniEquipos` y `Content-Type: application/json`. Postman guarda la cookie de sesión solo después del login.
+Si haces peticiones a mano a `http://localhost:3000`, todo `POST`, `PUT`, `PATCH` y `DELETE` necesita la cabecera `X-Requested-With: UniEquipos`, y `Content-Type: application/json` cuando lleva cuerpo. Postman guarda la cookie de sesión solo después del login.
 
 ## 3. Pruebas manuales en la aplicación
 
@@ -77,7 +79,7 @@ Sirven para mostrar las características de los microservicios que vimos en las 
 |---|---|---|
 | Un servicio cae | `docker compose stop reportes` | Reportes responde 503 con mensaje claro y el resto del sistema sigue funcionando |
 | Catálogo cae | `docker compose stop catalogo` | Mis reservas se siguen mostrando con la copia local del equipo |
-| Estado general | abrir `/api/health` con un servicio detenido | `status: degradado` y ese servicio como `caido` |
+| Estado general | abrir `/api/v1/health` con un servicio detenido | `status: degradado` y ese servicio como `caido` |
 | Recuperación | `docker compose start reportes catalogo` | Todo vuelve a funcionar sin reiniciar nada más. Las pantallas pueden tardar hasta 15 s: es el Circuit Breaker, que espera ese tiempo antes de volver a probar el servicio |
 | Logs con correlación | `docker compose logs gateway` | Cada petición tiene método, ruta, código, tiempo y `correlacion=` |
 | Mensajes en cola (RabbitMQ) | `docker compose stop reportes`, iniciar sesión varias veces y abrir [localhost:15672](http://localhost:15672) → **Queues** | La cola `reportes.auditoria` acumula los mensajes; al hacer `docker compose start reportes` se vacía y la bitácora queda completa |

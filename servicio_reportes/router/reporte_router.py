@@ -5,7 +5,7 @@ from controllers import reporte_controller
 from seguridad import Usuario, solo_interno, usuario_actual
 from services.excel import exportar
 
-router = APIRouter(prefix="/api/reports", tags=["reportes"], dependencies=[Depends(solo_interno)])
+router = APIRouter(prefix="/api/v1/reports", tags=["reportes"], dependencies=[Depends(solo_interno)])
 
 
 def equipo_consultado(request: Request) -> int | None:
@@ -28,7 +28,7 @@ async def reporte(usuario: Usuario = Depends(usuario_actual), equipo: int | None
     return await reporte_controller.instantanea(equipo)
 
 
-@router.get("/export")
+@router.get("/excel")
 async def exportar_excel(usuario: Usuario = Depends(usuario_actual), equipo: int | None = Depends(equipo_consultado)):
     autorizar(usuario)
     contenido = exportar(await reporte_controller.instantanea(equipo))

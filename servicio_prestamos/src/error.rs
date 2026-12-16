@@ -26,6 +26,9 @@ pub fn prohibido(m: impl Into<String>) -> ApiError {
 pub fn conflicto(m: impl Into<String>) -> ApiError {
     error(StatusCode::CONFLICT, m)
 }
+pub fn no_encontrado(m: impl Into<String>) -> ApiError {
+    error(StatusCode::NOT_FOUND, m)
+}
 pub fn no_autorizado(m: impl Into<String>) -> ApiError {
     error(StatusCode::UNAUTHORIZED, m)
 }

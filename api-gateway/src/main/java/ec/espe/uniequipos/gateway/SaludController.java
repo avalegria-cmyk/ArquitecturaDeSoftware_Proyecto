@@ -17,7 +17,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 /**
- * GET /api/health: el gateway agrega en una sola respuesta el estado de todos
+ * GET /api/v1/health: el gateway agrega en una sola respuesta el estado de todos
  * los microservicios (patrón de agregación del API Gateway).
  */
 @RestController
@@ -36,7 +36,7 @@ public class SaludController {
 		this.servicios = new TreeMap<>(config.servicios());
 	}
 
-	@GetMapping("/api/health")
+	@GetMapping("/api/v1/health")
 	public Mono<ResponseEntity<Map<String, Object>>> salud() {
 		return Flux.fromIterable(servicios.entrySet())
 				.flatMap(s -> http.get().uri(s.getValue() + "/health").retrieve().toBodilessEntity()

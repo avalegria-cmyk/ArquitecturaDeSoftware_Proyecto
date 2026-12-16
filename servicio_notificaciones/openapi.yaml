@@ -1,0 +1,42 @@
+openapi: 3.1.0
+info:
+  title: UniEquipos · Notificaciones
+  version: 1.0.0
+  description: |
+    Microservicio de **Notificaciones** (Go, sin base de datos).
+    Mantiene abierta una conexión SSE con cada navegador y avisa cuando otro servicio
+    publica un cambio en RabbitMQ (cola `notificaciones.cambios`). No envía datos personales:
+    solo el aviso, y el navegador vuelve a pedir la información.
+servers:
+  - url: /
+    description: API Gateway a través del frontend (http://localhost:8088)
+tags:
+  - name: Tiempo real
+security:
+  - cookieSesion: []
+paths:
+  /api/v1/events:
+    get:
+      tags: [Tiempo real]
+      summary: Flujo de eventos (Server-Sent Events)
+      description: |
+        Conexión larga. Envía `sync` al conectarse, `change` cuando algo cambia y un latido cada 15 s.
+        Se cierra cada minuto para que el gateway vuelva a validar la sesión.
+        Swagger UI no muestra bien los flujos SSE; se prueba desde la aplicación o con
+        `curl -N --cookie "uni_session=..." http://localhost:8088/api/v1/events`.
+      responses:
+        '200':
+          description: Flujo de eventos
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                example: "id: 1797297000:4\nevent: change\ndata: {}\n\n"
+        '401':
+          description: Sin sesión válida
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: uni_session

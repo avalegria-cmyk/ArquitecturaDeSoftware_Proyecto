@@ -5,14 +5,14 @@ import { EventosService } from './comun/eventos.service.js';
 import { InternoMiddleware } from './comun/interno.middleware.js';
 import { ReservasRepositorio } from './reservas/reservas.repositorio.js';
 import { ReservasService } from './reservas/reservas.service.js';
-import { AprobacionesController, InternoController, ReservasController, SaludController } from './reservas/reservas.controller.js';
+import { AprobacionesController, DisponibilidadController, InternoController, ReservasController, SaludController } from './reservas/reservas.controller.js';
 
 @Module({
-  controllers: [ReservasController, AprobacionesController, InternoController, SaludController],
+  controllers: [ReservasController, DisponibilidadController, AprobacionesController, InternoController, SaludController],
   providers: [DbService, ClientesService, EventosService, ReservasRepositorio, ReservasService],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(InternoMiddleware).forRoutes(ReservasController, AprobacionesController, InternoController);
+    consumer.apply(InternoMiddleware).forRoutes(ReservasController, DisponibilidadController, AprobacionesController, InternoController);
   }
 }

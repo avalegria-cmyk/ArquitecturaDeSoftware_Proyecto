@@ -3,8 +3,8 @@ import { UsuarioActual, type Usuario } from '../comun/usuario.js';
 import { noEncontrado } from '../comun/errores.js';
 import { ReservasService } from './reservas.service.js';
 
-/** Rutas del navegador (a través del API Gateway). */
-@Controller('api/reservations')
+/** API v1: rutas del navegador (a través del API Gateway). */
+@Controller('api/v1/reservations')
 export class ReservasController {
   constructor(private readonly reservas: ReservasService) {}
 
@@ -19,30 +19,33 @@ export class ReservasController {
     return this.reservas.crear(usuario, datos ?? {});
   }
 
-  @Get('teachers')
-  docentes(@UsuarioActual() _usuario: Usuario) {
-    return this.reservas.docentes();
+  /** Decisión de una fase de aprobación: es un recurso nuevo dentro de la reserva. */
+  @Post(':id/decisions')
+  @HttpCode(201)
+  decidir(@UsuarioActual() usuario: Usuario, @Param('id', ParseIntPipe) id: number, @Body() datos: Record<string, unknown>) {
+    return this.reservas.decidir(usuario, { ...(datos ?? {}), reservationId: id });
   }
+}
 
-  @Get('availability')
+/** Equipos disponibles en un intervalo. */
+@Controller('api/v1/availability')
+export class DisponibilidadController {
+  constructor(private readonly reservas: ReservasService) {}
+
+  @Get()
   disponibilidad(@UsuarioActual() _usuario: Usuario, @Query() consulta: Record<string, unknown>) {
     return this.reservas.disponibilidad(consulta);
   }
 }
 
-@Controller('api/approvals')
+/** Bandeja de aprobaciones según la fase del rol. */
+@Controller('api/v1/approvals')
 export class AprobacionesController {
   constructor(private readonly reservas: ReservasService) {}
 
   @Get()
   bandeja(@UsuarioActual() usuario: Usuario) {
     return this.reservas.bandeja(usuario);
-  }
-
-  @Post('decision')
-  @HttpCode(200)
-  decidir(@UsuarioActual() usuario: Usuario, @Body() datos: Record<string, unknown>) {
-    return this.reservas.decidir(usuario, datos ?? {});
   }
 }
 

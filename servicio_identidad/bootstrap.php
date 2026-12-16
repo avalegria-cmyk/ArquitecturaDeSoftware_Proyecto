@@ -24,4 +24,5 @@ return [
     'internal'=>new InternalController($currentUser, $users),
     'currentUser'=>$currentUser,
     'users'=>new ListUsers($users),
+    'teachersRepository'=>$users,
 ];

@@ -14,7 +14,7 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     middleware,
-    routing::{get, post},
+    routing::{get, patch},
 };
 use sqlx::{PgPool, postgres::PgPoolOptions};
 
@@ -50,10 +50,10 @@ async fn main() {
     let estado = Arc::new(Estado { pool, clientes: clientes::Clientes::desde_entorno(token.clone()), eventos: eventos::Eventos::desde_entorno(), token });
 
     let app = Router::new()
-        .route("/api/loans", get(rutas::listar))
-        .route("/api/loans/start", post(rutas::iniciar))
-        .route("/api/loans/return", post(rutas::devolver))
-        .route("/api/loans/{reserva}/photos/{fase}", get(rutas::foto))
+        // API v1: POST crea el préstamo (inicio de uso); PATCH lo actualiza (devolución).
+        .route("/api/v1/loans", get(rutas::listar).post(rutas::iniciar))
+        .route("/api/v1/loans/{reserva}", patch(rutas::devolver))
+        .route("/api/v1/loans/{reserva}/photos/{fase}", get(rutas::foto))
         .route("/internal/loans", get(rutas::lista_interna))
         .route("/internal/loans/latest", get(rutas::ultimos))
         .layer(middleware::from_fn_with_state(estado.clone(), auth::solo_interno))
