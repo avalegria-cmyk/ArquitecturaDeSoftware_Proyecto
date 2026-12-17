@@ -77,6 +77,58 @@ paths:
         '403': { $ref: '#/components/responses/Prohibido' }
         '422': { $ref: '#/components/responses/Invalido' }
         '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/reports/equipment/{id}/history:
+    get:
+      tags: [Reportes]
+      summary: Trazabilidad completa de un equipo (jefe y técnico de laboratorio)
+      description: |
+        Une en una línea de tiempo, de lo más reciente a lo más antiguo: el ingreso al inventario (Catálogo), las acciones
+        en lote con su acta (Catálogo + Documentos), los préstamos con su solicitud firmada (Préstamos + Reservas + Documentos),
+        las revisiones y los reportes de daño de docentes y estudiantes (Mantenimiento).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Historial del equipo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipment: { type: object }
+                  summary:
+                    type: object
+                    properties:
+                      loans: { type: integer }
+                      reviews: { type: integer }
+                      damageReports: { type: integer }
+                      pendingDamageReports: { type: integer }
+                      actions: { type: integer }
+                      documents: { type: integer }
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind: { type: string, enum: [ingreso, mantenimiento, traslado, responsable, baja, prestamo, devolucion, revision, dano] }
+                        at: { type: string }
+                        title: { type: string }
+                        actor: { type: [string, 'null'] }
+                        detail: { type: string }
+                        status: { type: string, description: Solo en los reportes de daño }
+                        photoUrl: { type: [string, 'null'] }
+                        document:
+                          type: [object, 'null']
+                          properties:
+                            id: { type: integer }
+                            folio: { type: string, example: ATR-2026-00001 }
+                            title: { type: string }
+                            status: { type: string, enum: [pendiente, firmado] }
+                            verificationUrl: { type: string }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { description: El equipo no existe, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { $ref: '#/components/responses/NoDisponible' }
   /api/v1/reports/excel:
     get:
       tags: [Reportes]

@@ -4,7 +4,7 @@ from fastapi.responses import Response
 from controllers import reporte_controller
 from seguridad import Usuario, solo_interno, usuario_actual
 from services.excel import exportar
-from services import horas, vida_util
+from services import historial, horas, vida_util
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reportes"], dependencies=[Depends(solo_interno)])
 
@@ -45,3 +45,12 @@ async def horas_de_uso(usuario: Usuario = Depends(usuario_actual), equipo: int |
     return {"equipment": await vida_util.calcular(equipo),
             "rules": {"workdayStart": "07:00", "workdayEnd": "16:00", "hoursPerDay": horas.HORAS_DIA, "workdays": "lunes a viernes (feriados incluidos)",
                       "usefulLifeYears": horas.VIDA_UTIL_ANIOS, "warningPercent": int(horas.AVISO * 100)}}
+
+
+@router.get("/equipment/{equipment_id}/history")
+async def historial_equipo(equipment_id: int, usuario: Usuario = Depends(usuario_actual)):
+    """Trazabilidad completa de un equipo: ingreso, acciones con su acta, préstamos, revisiones y reportes de daño."""
+    autorizar(usuario)
+    if equipment_id < 1:
+        raise HTTPException(422, "Selecciona un equipo válido.")
+    return await historial.historial(equipment_id)

@@ -119,6 +119,7 @@ services:
       RESERVAS_URL: http://reservas:3003
       PRESTAMOS_URL: http://prestamos:3004
       MANTENIMIENTO_URL: http://mantenimiento:3005
+      DOCUMENTOS_URL: http://documentos:3008
     depends_on:
       mysql:
         condition: service_healthy

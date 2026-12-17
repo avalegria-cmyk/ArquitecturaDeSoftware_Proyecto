@@ -8,6 +8,7 @@ import models.documento  # noqa: F401  (registra las tablas)
 from config.database import crear_tablas
 from router.documento_router import router as documento_router
 from router.firma_router import router as firma_router
+from router.interno_router import router as interno_router
 from router.verificacion_router import router as verificacion_router
 
 
@@ -36,6 +37,7 @@ async def error_validacion(_: Request, error: RequestValidationError):
 app.include_router(firma_router)
 app.include_router(documento_router)
 app.include_router(verificacion_router)
+app.include_router(interno_router)
 
 
 @app.get("/health")
