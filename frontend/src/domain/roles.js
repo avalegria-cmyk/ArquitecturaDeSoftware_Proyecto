@@ -1,6 +1,6 @@
 export const roles = {
-  administrador: "Administrador",
-  encargado: "Encargado de equipos",
+  administrador: "Jefe de laboratorio",
+  encargado: "Técnico de laboratorio",
   estudiante: "Estudiante",
   docente: "Docente",
 };
@@ -14,7 +14,7 @@ export const modulesFor = (role) => [
     ? ["aprobaciones"]
     : []),
   "prestamos",
-  ...(canManage(role) ? ["mantenimiento", "reportes"] : []),
+  ...(canManage(role) ? ["mantenimiento", "reportes", "documentos"] : []),
   ...(role === "administrador" ? ["usuarios"] : []),
   "perfil",
 ];

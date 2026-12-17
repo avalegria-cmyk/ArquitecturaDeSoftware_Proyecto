@@ -42,13 +42,20 @@ La primera construcción tarda varios minutos. Para comprobar que todo arrancó,
 
 ## 2. Pruebas automáticas con Postman
 
-1. En Postman, importa `docs/postman/UniEquipos-Microservicios.postman_collection.json`.
-2. Abre la colección y elige **Run collection**. Ejecuta todas las carpetas en orden (0 a 7).
-3. Resultado esperado: 52 peticiones y 74 verificaciones en verde.
+1. Genera las firmas electrónicas de prueba (una sola vez). Desde la carpeta `PROGRAMAu2`:
+
+   ```bash
+   docker compose run --rm -v "$PWD:/repo" -w /repo documentos python servicio_documentos/herramientas/generar_p12_prueba.py firmas_prueba
+   ```
+
+   Crea `firmas_prueba/tecnico.p12`, `jefe.p12` y `docente.p12`. La contraseña de las tres es `Prueba2026!`. Son de una CA de pruebas y no sirven fuera del proyecto; la carpeta no se sube a Git.
+2. En Postman, importa `docs/postman/UniEquipos-Microservicios.postman_collection.json`. En **Settings → General → Working directory** elige la carpeta `PROGRAMAu2` para que Postman encuentre los `.p12`.
+3. Abre la colección y elige **Run collection**. Ejecuta todas las carpetas en orden (0 a 9).
+4. Resultado esperado: 69 peticiones y 104 verificaciones en verde.
 
 También puedes probar cada ruta desde **Swagger UI** en [localhost:8088/docs](http://localhost:8088/docs/): elige el servicio arriba a la derecha, inicia sesión con `POST /api/v1/auth/session` (*Try it out → Execute*) y luego prueba las demás rutas. Comprueba también que una ruta sin versión, como `/api/equipment`, responda **410**.
 
-La colección recorre el ciclo completo: crea un equipo, lo reserva un estudiante, lo aprueban el docente, el jefe y el encargado, se presta y se devuelve con foto, se revisa en mantenimiento y aparece en el reporte. Al final deshabilita el equipo de prueba. Se puede ejecutar varias veces.
+La colección recorre el ciclo completo: crea un equipo, lo reserva un estudiante, lo aprueban el docente, el jefe y el técnico, el técnico genera la solicitud aprobada en PDF y la firman él y el jefe con su `.p12`, se presta y se devuelve con foto, se revisa en mantenimiento y aparece en el reporte. Al final deshabilita el equipo de prueba. Se puede ejecutar varias veces.
 
 Si haces peticiones a mano a `http://localhost:3000`, todo `POST`, `PUT`, `PATCH` y `DELETE` necesita la cabecera `X-Requested-With: UniEquipos`, y `Content-Type: application/json` cuando lleva cuerpo. Postman guarda la cookie de sesión solo después del login.
 
@@ -70,14 +77,22 @@ Abre [localhost:8088](http://localhost:8088). Las cuentas están en el README.
 | 2 | Estudiante | Reservar un equipo en un horario futuro | Queda "en revisión", pendiente del docente |
 | 3 | Estudiante | Reservar el mismo equipo en un horario que se cruza | Mensaje de equipo no disponible |
 | 4 | Docente | **Aprobaciones** → aprobar la reserva | Pasa a la fase del jefe de laboratorio |
-| 5 | Administrador | Aprobar como jefe de laboratorio | Pasa a la fase del encargado |
-| 6 | Encargado | Aprobar | Reserva aceptada |
+| 5 | Jefe de laboratorio | Aprobar | Pasa a la fase del técnico |
+| 6 | Técnico de laboratorio | Aprobar | Reserva aceptada |
 | 7 | Estudiante | **Préstamos** → iniciar uso con foto (en el horario reservado) | Equipo "En préstamo" en el catálogo |
 | 8 | Estudiante | Devolver con foto | Equipo "En mantenimiento" |
-| 9 | Encargado | **Mantenimiento** → revisión con foto y comentario | Equipo "Disponible" |
-| 10 | Encargado | **Reportes** → exportar Excel | Archivo con 4 hojas |
-| 11 | Administrador | **Catálogo** → crear, editar y deshabilitar un equipo | Cambios visibles sin recargar en otra pestaña (SSE) |
+| 9 | Técnico de laboratorio | **Mantenimiento** → revisión con foto y comentario | Equipo "Disponible" |
+| 10 | Técnico de laboratorio | **Reportes** → exportar Excel | Archivo con 4 hojas |
+| 11 | Jefe de laboratorio | **Catálogo** → crear, editar y deshabilitar un equipo | Cambios visibles sin recargar en otra pestaña (SSE) |
 | 12 | Cualquiera | **Mi perfil** → cambiar contraseña | Cierra la sesión y entra con la nueva clave |
+| 13 | Técnico | **Mi perfil** → **Firma electrónica** → cargar `tecnico.p12` con una contraseña equivocada | Mensaje "La contraseña no coincide…" y no se guarda |
+| 14 | Técnico | Cargar `tecnico.p12` con `Prueba2026!` | Muestra titular, cédula y vigencia |
+| 15 | Técnico | **Documentos** → **Generar** en la reserva aceptada | Se abre el PDF con folio `SAP-AAAA-NNNNN`, tabla de aprobaciones y QR |
+| 16 | Técnico | **Seleccionar espacio** → clic en el recuadro izquierdo → contraseña | Aparece la firma con QR y "Firmado electrónicamente por" |
+| 17 | Jefe de laboratorio | Cargar `jefe.p12`, abrir el documento y firmar el recuadro derecho | Estado "Firmado" |
+| 18 | Cualquiera | Escanear el QR o pulsar **Verificar** | Página pública con las dos firmas "Íntegra" |
+| 19 | Jefe o técnico | Escribir 5 veces una contraseña equivocada al firmar | La sexta vez responde que espere 10 minutos |
+| 20 | Técnico | **Catálogo** → nuevo equipo con fecha de ingreso | **Reportes** → *Horas de uso y vida útil* muestra sus horas desde esa fecha |
 
 ## 4. Pruebas de resiliencia
 

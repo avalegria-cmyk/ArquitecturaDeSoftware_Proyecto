@@ -79,7 +79,21 @@ function nextEquipmentCode(category) {
   codeCounters[prefix] = last + 1;
   return `${prefix}-${String(last + 1).padStart(3, "0")}`;
 }
+const soloSistema = async () => {
+  throw new Error(
+    "La firma electrónica y los documentos solo funcionan con el sistema completo (Docker).",
+  );
+};
 export const demoApi = {
+  usage: async () => ({ equipment: [], rules: {} }),
+  mySignature: async () => ({ signature: null }),
+  uploadSignature: soloSistema,
+  deleteSignature: soloSistema,
+  documents: async () => ({ documents: [] }),
+  documentRequests: async () => ({ requests: [] }),
+  createDocument: soloSistema,
+  documentPdf: soloSistema,
+  signDocument: soloSistema,
   reports: async () => {
     if (!canManage(signedIn().role)) throw new Error("Acceso no permitido.");
     return {
@@ -195,9 +209,14 @@ export const demoApi = {
     for (const key of ["name", "category", "location", "description"])
       item[key] = input[key].trim();
     if (input.status !== item.status) {
-      if (["prestado", "mantenimiento"].includes(item.status)) throw new Error("El estado actual requiere su propio flujo de devolución o revisión.");
-      if (["prestado", "deshabilitado"].includes(input.status)) throw new Error("Usa el módulo correspondiente para este estado.");
-      if (item.status === "deshabilitado" && input.status !== "disponible") throw new Error("Primero habilita la unidad.");
+      if (["prestado", "mantenimiento"].includes(item.status))
+        throw new Error(
+          "El estado actual requiere su propio flujo de devolución o revisión.",
+        );
+      if (["prestado", "deshabilitado"].includes(input.status))
+        throw new Error("Usa el módulo correspondiente para este estado.");
+      if (item.status === "deshabilitado" && input.status !== "disponible")
+        throw new Error("Primero habilita la unidad.");
       item.status = input.status;
     }
     item.images = [

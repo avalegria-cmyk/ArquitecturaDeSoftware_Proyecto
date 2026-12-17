@@ -2,6 +2,8 @@ import vine, { SimpleMessagesProvider } from '@vinejs/vine'
 
 const LIMITES = 'Completa los campos del equipo y respeta sus límites de longitud.'
 const texto = (maximo: number) => vine.string().trim().minLength(1).maxLength(maximo)
+// Fecha de ingreso a la universidad (AAAA-MM-DD), nunca posterior a hoy.
+const ingreso = vine.date({ formats: ['YYYY-MM-DD'] }).beforeOrEqual('today')
 const fotos = vine.array(vine.string()).maxLength(5).optional()
 
 const mensajes = new SimpleMessagesProvider({
@@ -10,6 +12,9 @@ const mensajes = new SimpleMessagesProvider({
   'minLength': LIMITES,
   'maxLength': LIMITES,
   'enum': 'Selecciona un estado válido.',
+  'entryDate.required': 'Indica la fecha de ingreso del equipo.',
+  'entryDate.date': 'Indica una fecha de ingreso válida.',
+  'entryDate.beforeOrEqual': 'La fecha de ingreso no puede ser posterior a hoy.',
   'number': 'Selecciona un valor válido para id.',
   'photos.array': 'Selecciona hasta 5 imágenes.',
   'photos.maxLength': 'Selecciona hasta 5 imágenes.',
@@ -27,6 +32,7 @@ export const validarAlta = vine.create({
   status: vine.enum(['disponible', 'mantenimiento', 'fuera_servicio']),
   location: texto(120),
   description: texto(2000),
+  entryDate: ingreso,
   photos: fotos,
 })
 validarAlta.messagesProvider = mensajes
@@ -38,6 +44,7 @@ export const validarEdicion = vine.create({
   status: vine.enum(['disponible', 'mantenimiento', 'fuera_servicio', 'prestado', 'deshabilitado']),
   location: texto(120),
   description: texto(2000),
+  entryDate: ingreso.optional(),
   photos: fotos,
   removeImageIds: vine.array(vine.number().withoutDecimals().min(1)).maxLength(5).optional(),
 })

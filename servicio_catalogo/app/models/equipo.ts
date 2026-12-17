@@ -1,6 +1,12 @@
 import mongoose, { Schema } from 'mongoose'
 
-export const ESTADOS = ['disponible', 'prestado', 'mantenimiento', 'fuera_servicio', 'deshabilitado'] as const
+export const ESTADOS = [
+  'disponible',
+  'prestado',
+  'mantenimiento',
+  'fuera_servicio',
+  'deshabilitado',
+] as const
 export type Estado = (typeof ESTADOS)[number]
 
 /**
@@ -16,6 +22,8 @@ const equipoSchema = new Schema(
     status: { type: String, enum: ESTADOS, default: 'disponible' },
     location: { type: String, required: true },
     description: { type: String, required: true },
+    // Fecha en que la unidad ingresó a la universidad: desde ahí se cuentan sus horas de uso y su vida útil.
+    entryDate: { type: Date },
     createdAt: { type: Date, default: () => new Date() },
   },
   { collection: 'equipment', versionKey: false }
@@ -29,9 +37,14 @@ export interface EquipoDoc {
   status: Estado
   location: string
   description: string
+  entryDate?: Date | null
+  createdAt?: Date
 }
 
 export const Equipo = mongoose.model('Equipo', equipoSchema)
+
+const fechaIso = (fecha?: Date | null) =>
+  fecha ? new Date(fecha).toISOString().slice(0, 10) : null
 
 export const publico = (e: EquipoDoc) => ({
   id: e.id,
@@ -41,4 +54,6 @@ export const publico = (e: EquipoDoc) => ({
   status: e.status,
   location: e.location,
   description: e.description,
+  // Equipos registrados antes de este campo: se toma la fecha en que se registraron.
+  entryDate: fechaIso(e.entryDate ?? e.createdAt),
 })

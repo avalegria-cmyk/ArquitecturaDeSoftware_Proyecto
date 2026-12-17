@@ -40,8 +40,73 @@ export async function request(path, options = {}) {
   }
   return data;
 }
+// Envía un archivo (multipart). El navegador pone el Content-Type con el boundary.
+async function upload(path, formData, method = "PUT") {
+  let response;
+  try {
+    response = await fetch(`/api/v1${path}`, {
+      method,
+      credentials: "same-origin",
+      headers: { "X-Requested-With": "UniEquipos" },
+      body: formData,
+    });
+  } catch {
+    throw new Error("No se pudo conectar con el servidor.");
+  }
+  const data = await response.json().catch(() => ({
+    message:
+      response.status === 413
+        ? "El archivo supera el tamaño permitido."
+        : "El servidor no está disponible.",
+  }));
+  if (!response.ok) {
+    if (response.status === 401)
+      window.dispatchEvent(new Event("session-expired"));
+    const error = new Error(data.message || "No se pudo cargar el archivo.");
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+async function binary(path) {
+  let response;
+  try {
+    response = await fetch(`/api/v1${path}`, { credentials: "same-origin" });
+  } catch {
+    throw new Error("No se pudo conectar para abrir el documento.");
+  }
+  if (!response.ok) {
+    if (response.status === 401)
+      window.dispatchEvent(new Event("session-expired"));
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || "No se pudo abrir el documento.");
+  }
+  return response.arrayBuffer();
+}
 export const api = {
   subscribeChanges,
+  usage: () => request("/reports/usage"),
+  mySignature: () => request("/signatures/me"),
+  uploadSignature: (file, password) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("password", password);
+    return upload("/signatures/me", form);
+  },
+  deleteSignature: () => request("/signatures/me", { method: "DELETE" }),
+  documents: () => request("/documents"),
+  documentRequests: () => request("/documents/requests"),
+  createDocument: (reservationId) =>
+    request("/documents", {
+      method: "POST",
+      body: JSON.stringify({ reservationId }),
+    }),
+  documentPdf: (id) => binary(`/documents/${id}/pdf`),
+  signDocument: (id, space, password) =>
+    request(`/documents/${id}/signatures`, {
+      method: "POST",
+      body: JSON.stringify({ space, password }),
+    }),
   reports: () => request("/reports"),
   exportReport: async (id = null) => {
     let response;
@@ -78,7 +143,10 @@ export const api = {
   equipment: () => request("/equipment"),
   users: () => request("/users"),
   changePassword: (input) =>
-    request("/users/me/password", { method: "PUT", body: JSON.stringify(input) }),
+    request("/users/me/password", {
+      method: "PUT",
+      body: JSON.stringify(input),
+    }),
   resetPassword: (userId) =>
     request(`/users/${userId}/password-resets`, { method: "POST" }),
   updateEquipment: ({ id, ...input }) =>
@@ -86,8 +154,7 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(input),
     }),
-  disableEquipment: (id) =>
-    request(`/equipment/${id}`, { method: "DELETE" }),
+  disableEquipment: (id) => request(`/equipment/${id}`, { method: "DELETE" }),
   createEquipment: (equipment) =>
     request("/equipment", { method: "POST", body: JSON.stringify(equipment) }),
   reservations: () => request("/reservations"),

@@ -108,6 +108,16 @@ export function EquipmentDetail({ item, onClose }) {
           <dd>{item.category}</dd>
           <dt>Ubicación</dt>
           <dd>{item.location}</dd>
+          {item.entryDate && (
+            <>
+              <dt>Fecha de ingreso</dt>
+              <dd>
+                {new Date(item.entryDate + "T12:00:00").toLocaleDateString(
+                  "es-EC",
+                )}
+              </dd>
+            </>
+          )}
         </dl>
         <div className="notice">
           {item.status === "deshabilitado"

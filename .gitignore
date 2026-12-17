@@ -9,3 +9,6 @@
 **/.phpunit.result.cache
 **/.phpunit.cache/
 **/.DS_Store
+
+# Firmas .p12 de prueba (se generan con servicio_documentos/herramientas/generar_p12_prueba.py)
+firmas_prueba/

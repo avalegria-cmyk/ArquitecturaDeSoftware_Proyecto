@@ -48,6 +48,16 @@ def peticion_graphql(nombre, consulta, prueba, variables=None):
     return item
 
 
+def subir_firma(nombre, archivo, contrasena, esperado, prueba=""):
+    """PUT multipart con el .p12 (generado con servicio_documentos/herramientas/generar_p12_prueba.py)."""
+    item = peticion(nombre, "PUT", "/api/v1/signatures/me", None, esperado, prueba)
+    item["request"]["body"] = {"mode": "formdata", "formdata": [
+        {"key": "file", "type": "file", "src": f"firmas_prueba/{archivo}"},
+        {"key": "password", "type": "text", "value": contrasena},
+    ]}
+    return item
+
+
 def login(correo, clave, nombre):
     return peticion(nombre, "POST", "/api/v1/auth/session", {"email": correo, "password": clave}, 200,
                     "pm.test('No devuelve la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));")
@@ -57,6 +67,7 @@ ADMIN = ("administrador@demo.uniequipos.test", "DemoEquipos2026!")
 ENCARGADO = ("encargado@demo.uniequipos.test", "DemoEquipos2026!")
 DOCENTE = ("kevin.chuquitarco@demo.uniequipos.test", "Inicio2026!")
 ESTUDIANTE = ("avalegria@espe.edu.ec", "avalegria")
+FIRMA = "Prueba2026!"  # contraseña de los .p12 de prueba
 EVIDENCIA = {"photo": "{{fotoBase64}}", "completeDeviceConfirmed": True}
 
 coleccion = {
@@ -72,12 +83,13 @@ coleccion = {
         {"key": "fotoBase64", "value": foto_actual()},
         {"key": "equipoId", "value": ""}, {"key": "reservaId", "value": ""}, {"key": "loanId", "value": ""},
         {"key": "docenteId", "value": "9"}, {"key": "requestKey", "value": ""},
+        {"key": "documentoId", "value": ""}, {"key": "folio", "value": ""},
         {"key": "inicioReserva", "value": "2027-01-15T08:00"}, {"key": "finReserva", "value": "2027-01-15T10:00"},
     ],
     "item": [
         {"name": "0. API Gateway", "item": [
             peticion("Estado de todos los servicios", "GET", "/api/v1/health", None, 200,
-                     "pm.test('Los 7 servicios responden', () => pm.expect(Object.keys(pm.response.json().services)).to.have.length(7));"),
+                     "pm.test('Los 8 servicios responden', () => pm.expect(Object.keys(pm.response.json().services)).to.have.length(8));"),
             peticion("Ruta sin versión → 410 Gone", "GET", "/api/equipment", None, 410, descripcion="Versionamiento: la API sin prefijo se retiró."),
             peticion("Sin sesión → 401", "GET", "/api/v1/equipment", None, 401),
             peticion("Ruta interna bloqueada → 404", "GET", "/internal/equipment", None, 404),
@@ -96,7 +108,7 @@ coleccion = {
             peticion("Listar equipos", "GET", "/api/v1/equipment", None, 200),
             peticion("Crear equipo", "POST", "/api/v1/equipment",
                      {"name": "Proyector Postman", "category": "Proyectores", "status": "disponible", "location": "Laboratorio 1",
-                      "description": "Creado desde Postman", "photos": ["{{fotoBase64}}"]}, 201,
+                      "description": "Creado desde Postman", "entryDate": "2026-03-02", "photos": ["{{fotoBase64}}"]}, 201,
                      "pm.collectionVariables.set('equipoId', pm.response.json().equipment.id);\n"
                      "pm.test('Código automático PRO-xxx', () => pm.expect(pm.response.json().equipment.code).to.match(/^PRO-\\d{3}$/));"),
             peticion("Consultar el equipo creado", "GET", "/api/v1/equipment/{{equipoId}}", None, 200,
@@ -137,7 +149,39 @@ coleccion = {
             peticion("Decisión sobre reserva inexistente → 404", "POST", "/api/v1/reservations/999999/decisions",
                      {"step": "encargado_laboratorio", "outcome": "completado", "note": ""}, 404),
         ]},
-        {"name": "4. Préstamos (Rust + PostgreSQL)", "item": [
+        {"name": "4. Documentos y firma electrónica (FastAPI + pyHanko)", "item": [
+            login(*ENCARGADO, "Iniciar sesión (técnico de laboratorio)"),
+            subir_firma("Cargar .p12 con contraseña incorrecta → 422", "tecnico.p12", "otra-clave", 422),
+            subir_firma("Cargar firma del técnico", "tecnico.p12", FIRMA, 200,
+                        "pm.test('No guarda la contraseña', () => pm.expect(JSON.stringify(pm.response.json())).to.not.include('" + FIRMA + "'));"),
+            peticion("Mi firma", "GET", "/api/v1/signatures/me", None, 200,
+                     "pm.test('Titular del certificado', () => pm.expect(pm.response.json().signature.holder).to.include('TÉCNICO'));"),
+            peticion("Solicitudes aceptadas sin documento", "GET", "/api/v1/documents/requests", None, 200,
+                     "pm.test('Aparece la reserva aceptada', () => pm.expect(pm.response.json().requests.map(r => r.id)).to.include(Number(pm.collectionVariables.get('reservaId'))));"),
+            peticion("Generar solicitud aprobada", "POST", "/api/v1/documents", {"reservationId": "{{reservaId}}"}, 201,
+                     "const d = pm.response.json().document;\npm.collectionVariables.set('documentoId', d.id);\npm.collectionVariables.set('folio', d.folio);\n"
+                     "pm.test('Folio SAP-AAAA-NNNNN', () => pm.expect(d.folio).to.match(/^SAP-\\d{4}-\\d{5}$/));\n"
+                     "pm.test('Dos espacios sin firmar', () => pm.expect(d.spaces.filter(s => !s.signedAt)).to.have.length(2));"),
+            peticion("Generar otra vez la misma → 409", "POST", "/api/v1/documents", {"reservationId": "{{reservaId}}"}, 409),
+            peticion("PDF del documento", "GET", "/api/v1/documents/{{documentoId}}/pdf", None, 200,
+                     "pm.test('Es PDF', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf'));"),
+            peticion("Firmar el espacio del jefe → 409", "POST", "/api/v1/documents/{{documentoId}}/signatures",
+                     {"space": "aprobado", "password": FIRMA}, [403, 409]),
+            peticion("Firmar con contraseña incorrecta → 422", "POST", "/api/v1/documents/{{documentoId}}/signatures",
+                     {"space": "elaborado", "password": "incorrecta"}, 422),
+            peticion("Técnico firma (izquierda)", "POST", "/api/v1/documents/{{documentoId}}/signatures",
+                     {"space": "elaborado", "password": FIRMA}, 200,
+                     "pm.test('Sigue pendiente del jefe', () => pm.expect(pm.response.json().document.status).to.eql('pendiente'));"),
+            login(*ADMIN, "Iniciar sesión (jefe de laboratorio)"),
+            subir_firma("Cargar firma del jefe", "jefe.p12", FIRMA, 200),
+            peticion("Jefe firma (derecha)", "POST", "/api/v1/documents/{{documentoId}}/signatures",
+                     {"space": "aprobado", "password": FIRMA}, 200,
+                     "pm.test('Documento firmado', () => pm.expect(pm.response.json().document.status).to.eql('firmado'));"),
+            peticion("Verificación pública (JSON)", "GET", "/api/v1/verification/{{folio}}?format=json", None, 200,
+                     "pm.test('Dos firmas íntegras', () => pm.expect(pm.response.json().signatures.every(s => s.intact === true)).to.be.true);"),
+            peticion("Folio con formato inválido → 404", "GET", "/api/v1/verification/NO-VALE?format=json", None, [404, 422]),
+        ]},
+        {"name": "5. Préstamos (Rust + PostgreSQL)", "item": [
             login(*ADMIN, "Iniciar sesión (administrador, modo prueba)"),
             peticion("Devolver sin iniciar → 409", "PATCH", "/api/v1/loans/{{reservaId}}", {"status": "devuelto", **EVIDENCIA}, 409),
             peticion("Iniciar préstamo", "POST", "/api/v1/loans", {"reservationId": "{{reservaId}}", **EVIDENCIA}, 201,
@@ -150,7 +194,7 @@ coleccion = {
             peticion("Devolver préstamo", "PATCH", "/api/v1/loans/{{reservaId}}", {"status": "devuelto", **EVIDENCIA}, 200,
                      "pm.test('Devuelto', () => pm.expect(pm.response.json().loan.state).to.eql('devuelto'));"),
         ]},
-        {"name": "5. Mantenimiento (Bun + SQLite)", "item": [
+        {"name": "6. Mantenimiento (Bun + SQLite)", "item": [
             peticion("Unidades en revisión", "GET", "/api/v1/maintenance", None, 200,
                      "const e = pm.response.json().equipment.find(x => x.id == pm.collectionVariables.get('equipoId'));\n"
                      "pm.test('El equipo devuelto está en revisión', () => pm.expect(e).to.exist);\n"
@@ -159,15 +203,19 @@ coleccion = {
                      {"equipmentId": "{{equipoId}}", "loanId": "{{loanId}}", "comments": "Revisado desde Postman, en buen estado", "photo": "{{fotoBase64}}"}, 201),
             peticion("Historial de revisiones", "GET", "/api/v1/maintenance/reviews", None, 200),
         ]},
-        {"name": "6. Reportes (FastAPI + MySQL)", "item": [
+        {"name": "7. Reportes (FastAPI + MySQL)", "item": [
             peticion("Reporte general", "GET", "/api/v1/reports", None, 200),
             peticion("Reporte del equipo", "GET", "/api/v1/reports?equipmentId={{equipoId}}", None, 200,
                      "pm.test('Un préstamo y una revisión', () => { const d = pm.response.json(); "
                      "pm.expect(d.equipment[0].totalLoans).to.eql(1); pm.expect(d.equipment[0].totalReviews).to.eql(1); });"),
             peticion("Reporte en Excel", "GET", "/api/v1/reports/excel", None, 200),
+            peticion("Horas de uso y vida útil", "GET", "/api/v1/reports/usage?equipmentId={{equipoId}}", None, 200,
+                     "const e = pm.response.json().equipment[0];\n"
+                     "pm.test('Cuenta desde la fecha de ingreso', () => pm.expect(e.entryDate).to.eql('2026-03-02'));\n"
+                     "pm.test('Límite de 5 años', () => pm.expect(e.usefulLifeEnds).to.eql('2031-03-02'));"),
             peticion("Equipo inexistente → 422", "GET", "/api/v1/reports?equipmentId=99999", None, 422),
         ]},
-        {"name": "7. GraphQL (en Reportes)", "item": [
+        {"name": "8. GraphQL (en Reportes)", "item": [
             peticion_graphql("Query anidada: equipo con préstamos, reserva y revisiones",
                              "query Equipo($id: ID!) {\n  equipo(id: $id) {\n    codigo\n    nombre\n    estado\n    totalPrestamos\n"
                              "    prestamos { estado reserva { referencia solicitante docente } }\n    revisiones { revisor comentarios }\n  }\n}",
@@ -191,7 +239,7 @@ coleccion = {
                              "{\n  bitacora(limite: 5) { accion servicio fecha }\n}",
                              "pm.test('Trae acciones', () => pm.expect(pm.response.json().data.bitacora.length).to.be.above(0));"),
         ]},
-        {"name": "8. Limpieza", "item": [
+        {"name": "9. Limpieza", "item": [
             peticion("Deshabilitar equipo de prueba", "DELETE", "/api/v1/equipment/{{equipoId}}", None, 200),
             peticion("Cerrar sesión", "DELETE", "/api/v1/auth/session", None, 200),
         ]},
@@ -200,7 +248,7 @@ coleccion = {
 
 texto = json.dumps(coleccion, indent=2, ensure_ascii=False)
 # Los ids numéricos se envían como número, no como texto.
-for variable in ("equipoId", "reservaId", "loanId", "docenteId"):
+for variable in ("equipoId", "reservaId", "loanId", "docenteId", "documentoId"):
     texto = texto.replace(f'\\"{{{{{variable}}}}}\\"', f"{{{{{variable}}}}}")
 SALIDA.write_text(texto + "\n")
 total = sum(len(carpeta["item"]) for carpeta in coleccion["item"])

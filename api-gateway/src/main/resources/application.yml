@@ -15,6 +15,7 @@ uniequipos:
     mantenimiento: ${MANTENIMIENTO_URL:http://mantenimiento:3005}
     reportes: ${REPORTES_URL:http://reportes:3006}
     notificaciones: ${NOTIFICACIONES_URL:http://notificaciones:3007}
+    documentos: ${DOCUMENTOS_URL:http://documentos:3008}
 
 spring:
   application:
@@ -122,6 +123,23 @@ spring:
                 - name: CircuitBreaker
                   args:
                     name: reportes
+                    fallbackUri: forward:/fallback
+                - name: Retry
+                  args:
+                    retries: 2
+                    methods: GET
+                    statuses: BAD_GATEWAY
+            # Documentos y firma electrónica · FastAPI + pyHanko + PostgreSQL documentos_db
+            - id: documentos
+              uri: ${DOCUMENTOS_URL:http://documentos:3008}
+              predicates:
+                - Path=/api/v1/documents,/api/v1/documents/**,/api/v1/signatures/**,/api/v1/verification/**
+              filters:
+                # Primero el Circuit Breaker (externo) y dentro los reintentos: así no se
+                # reintenta sobre la respuesta de respaldo que ya se envió al navegador.
+                - name: CircuitBreaker
+                  args:
+                    name: documentos
                     fallbackUri: forward:/fallback
                 - name: Retry
                   args:
