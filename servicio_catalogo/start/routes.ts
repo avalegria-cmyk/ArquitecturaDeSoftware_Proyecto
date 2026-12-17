@@ -4,6 +4,7 @@ import { middleware } from '#start/kernel'
 const EquiposController = () => import('#controllers/equipos_controller')
 const InternoController = () => import('#controllers/interno_controller')
 const LaboratoriosController = () => import('#controllers/laboratorios_controller')
+const AccionesController = () => import('#controllers/acciones_controller')
 
 router.get('/health', () => ({ status: 'ok', service: 'catalogo' }))
 
@@ -18,6 +19,9 @@ router
     router.delete('/equipment/:id', [EquiposController, 'disable'])
     router.get('/equipment-images/:id', [EquiposController, 'image'])
     router.get('/equipment/teachers', [EquiposController, 'teachers'])
+    // Acciones en lote (mantenimiento, traslado, responsable, baja) y su historial.
+    router.post('/equipment/actions', [AccionesController, 'store'])
+    router.get('/equipment/:id/movements', [AccionesController, 'history'])
     // Laboratorios: tarjetas, cuadrícula tipo butacas y puesto de cada equipo.
     router.get('/labs', [LaboratoriosController, 'index'])
     router.post('/labs', [LaboratoriosController, 'store'])
@@ -43,5 +47,15 @@ router
     router.post('/:id/available', [InternoController, 'available'])
   })
   .prefix('/internal/equipment')
+  .where('id', /^[1-9][0-9]*$/)
+  .use(middleware.interno())
+
+// Movimientos (actas): los consulta Documentos.
+router
+  .group(() => {
+    router.get('/', [AccionesController, 'recientes'])
+    router.get('/:id', [AccionesController, 'interno'])
+  })
+  .prefix('/internal/movements')
   .where('id', /^[1-9][0-9]*$/)
   .use(middleware.interno())

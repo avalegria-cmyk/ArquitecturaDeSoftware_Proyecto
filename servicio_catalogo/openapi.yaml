@@ -132,6 +132,58 @@ paths:
         '401': { $ref: '#/components/responses/NoAutorizado' }
         '403': { $ref: '#/components/responses/Prohibido' }
         '503': { description: Identidad no responde }
+  /api/v1/equipment/actions:
+    post:
+      tags: [Equipos]
+      summary: Acción en lote sobre varios equipos (jefe y técnico de laboratorio)
+      description: |
+        Aplica `mantenimiento`, `traslado` (requiere `labId`; los equipos ocupan los primeros puestos libres),
+        `responsable` (requiere `responsibleId`) o `baja`. Valida todos los equipos antes de cambiar alguno y
+        registra el movimiento con el antes y el después de cada equipo; con él, Documentos genera el acta.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, equipmentIds, reason]
+              properties:
+                action: { type: string, enum: [mantenimiento, traslado, responsable, baja] }
+                equipmentIds: { type: array, minItems: 1, maxItems: 50, uniqueItems: true, items: { type: integer, minimum: 1 } }
+                reason: { type: string, minLength: 5, maxLength: 500 }
+                labId: { type: integer, minimum: 1 }
+                responsibleId: { type: integer, minimum: 1 }
+            example: { action: traslado, equipmentIds: [1, 2], labId: 6, reason: Reorganización del bloque B }
+      responses:
+        '201':
+          description: Acción aplicada y registrada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  movement: { $ref: '#/components/schemas/Movimiento' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /api/v1/equipment/{id}/movements:
+    get:
+      tags: [Equipos]
+      summary: Historial de acciones de un equipo (trazabilidad)
+      parameters:
+        - $ref: '#/components/parameters/IdEquipo'
+      responses:
+        '200':
+          description: Movimientos del equipo, el más reciente primero
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  movements: { type: array, items: { $ref: '#/components/schemas/Movimiento' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
   /api/v1/labs:
     get:
       tags: [Laboratorios]
@@ -351,6 +403,35 @@ components:
       properties:
         id: { type: integer }
         name: { type: string }
+    Situacion:
+      type: object
+      properties:
+        status: { type: string }
+        location: { type: string }
+        labId: { type: [integer, 'null'] }
+        seat: { type: [string, 'null'], example: B3 }
+        responsible: { oneOf: [{ $ref: '#/components/schemas/Responsable' }, { type: 'null' }] }
+    Movimiento:
+      type: object
+      properties:
+        id: { type: integer }
+        action: { type: string, enum: [mantenimiento, traslado, responsable, baja] }
+        reason: { type: string }
+        actor: { type: object, properties: { id: { type: integer }, name: { type: string }, role: { type: string } } }
+        lab: { type: [object, 'null'], properties: { id: { type: integer }, name: { type: string } } }
+        responsible: { oneOf: [{ $ref: '#/components/schemas/Responsable' }, { type: 'null' }] }
+        at: { type: string, format: date-time }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              code: { type: string }
+              name: { type: string }
+              category: { type: string }
+              before: { $ref: '#/components/schemas/Situacion' }
+              after: { $ref: '#/components/schemas/Situacion' }
     Laboratorio:
       type: object
       properties:
