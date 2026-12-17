@@ -51,7 +51,7 @@ La primera construcción tarda varios minutos. Para comprobar que todo arrancó,
    Crea `firmas_prueba/tecnico.p12`, `jefe.p12` y `docente.p12`. La contraseña de las tres es `Prueba2026!`. Son de una CA de pruebas y no sirven fuera del proyecto; la carpeta no se sube a Git.
 2. En Postman, importa `docs/postman/UniEquipos-Microservicios.postman_collection.json`. En **Settings → General → Working directory** elige la carpeta `PROGRAMAu2` para que Postman encuentre los `.p12`.
 3. Abre la colección y elige **Run collection**. Ejecuta todas las carpetas en orden (0 a 9).
-4. Resultado esperado: 90 peticiones y 134 verificaciones en verde.
+4. Resultado esperado: 111 peticiones y 165 verificaciones en verde.
 
 También puedes probar cada ruta desde **Swagger UI** en [localhost:8088/docs](http://localhost:8088/docs/): elige el servicio arriba a la derecha, inicia sesión con `POST /api/v1/auth/session` (*Try it out → Execute*) y luego prueba las demás rutas. Comprueba también que una ruta sin versión, como `/api/equipment`, responda **410**.
 
@@ -105,6 +105,11 @@ Abre [localhost:8088](http://localhost:8088). Las cuentas están en el README.
 | 30 | Técnico | Seleccionar equipos → **Cambiar responsable** | Todos muestran el nuevo docente y se genera el acta ACR-… |
 | 31 | Técnico | Seleccionar equipos → **Dar de baja** | Salen del laboratorio, quedan dados de baja y se genera el informe IBJ-… |
 | 32 | Técnico | Intentar una acción con un equipo en préstamo (baja) o ya en mantenimiento | Mensaje con el código del equipo que no cumple; no se cambia ninguno |
+| 33 | Estudiante o docente | **Catálogo** → abrir un equipo → **Reportar daño** (gravedad, descripción y foto opcional) | Mensaje de reporte enviado; abajo en el catálogo aparece en «Mis reportes de daño» como Pendiente |
+| 34 | Técnico | **Mantenimiento** → *Reportes de daño* → **A mantenimiento** | El equipo pasa a mantenimiento, se genera su acta AMT-… y el reporte queda «En mantenimiento» |
+| 35 | Técnico | Registrar la revisión de ese equipo | El reporte pasa solo a «Resuelto» y el estudiante lo ve así |
+| 36 | Técnico | Otro reporte → **Descartar** con un motivo | Queda «Descartado» con la observación, visible también para quien reportó |
+| 37 | Técnico o jefe | **Catálogo** → abrir un equipo → **Ver historial** | Línea de tiempo con ingreso, préstamos y devoluciones, revisiones, reportes de daño y acciones, cada una con quién la hizo y el folio de su documento |
 
 ## 4. Pruebas de resiliencia
 

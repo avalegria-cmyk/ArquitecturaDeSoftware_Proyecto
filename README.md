@@ -30,7 +30,7 @@ identidad_db  catalogo_db    reservas_db  prestamos_db mantenimiento.db  reporte
 | `servicio_catalogo` | AdonisJS 7 + Mongoose | Equipos (código, estado, fecha de ingreso y docente responsable), imágenes, laboratorios con su cuadrícula tipo butacas y acciones en lote | `equipment`, `equipment_images`, `labs`, `movements`, `counters` |
 | `servicio_reservas` | NestJS 12 + pg | Solicitudes con horario y aprobación en 3 fases | `reservations`, `reservation_events` |
 | `servicio_prestamos` | Rust (Axum + SQLx) | Inicio y devolución con foto de evidencia | `loans`, `loan_photos` |
-| `servicio_mantenimiento` | Bun + Fastify + `bun:sqlite` | Revisión de equipos devueltos | `maintenance_reviews` |
+| `servicio_mantenimiento` | Bun + Fastify + `bun:sqlite` | Revisión de equipos devueltos y reportes de daño | `maintenance_reviews`, `damage_reports` |
 | `servicio_reportes` | Python FastAPI + Uvicorn + SQLAlchemy | Historial, Excel, bitácora central, horas de uso y vida útil (5 años) | `audit_logs`, `lifespan_alerts` |
 | `servicio_notificaciones` | Go (net/http) | Avisos en tiempo real por SSE | — |
 | `servicio_documentos` | Python FastAPI + pyHanko + ReportLab | Solicitud aprobada de préstamo y actas de equipos en PDF, firma electrónica `.p12` (PAdES) y verificación pública por QR | `documents`, `document_signatures`, `user_signatures` |
@@ -42,6 +42,10 @@ identidad_db  catalogo_db    reservas_db  prestamos_db mantenimiento.db  reporte
 **Laboratorios.** Cada laboratorio es una cuadrícula de filas (A, B, C…) y columnas, como las butacas de un cine. Cada equipo ocupa un puesto y su ubicación pasa a ser el laboratorio. El técnico y el jefe colocan equipos y seleccionan uno o varios; los demás roles solo consultan.
 
 **Acciones en lote y actas.** Con los equipos seleccionados se puede enviar a mantenimiento, trasladar a otro laboratorio, cambiar el docente responsable o dar de baja. Catálogo valida todos los equipos antes de cambiar alguno y guarda el movimiento con el antes y el después de cada uno (colección `movements`). Con ese movimiento, Documentos genera el acta en PDF (folios AMT, ATR, ACR e IBJ) con la tabla de equipos, su ubicación y su responsable. La firma con su `.p12` quien hizo la acción y la aprueba el jefe de laboratorio. Las acciones que se quedaron sin acta aparecen en **Documentos** para generarla después.
+
+**Reportes de daño.** Cualquier usuario reporta un equipo dañado desde el catálogo (gravedad, descripción y foto opcional). Mantenimiento lo guarda en `damage_reports`. El técnico lo envía a mantenimiento (acción en lote con su acta) o lo descarta con un motivo; al registrar la revisión del equipo, el reporte queda resuelto.
+
+**Trazabilidad.** `GET /api/v1/reports/equipment/{id}/history` (Reportes) une en una línea de tiempo el ingreso al inventario y las acciones (Catálogo), los préstamos (Préstamos y Reservas), las revisiones y los reportes de daño (Mantenimiento), con el folio y el estado de firma de cada documento (Documentos).
 
 **Horas de uso.** Desde la fecha de ingreso, cada día de lunes a viernes suma la jornada de 07:00 a 16:00 (9 h, feriados incluidos). Los préstamos suman solo las horas fuera de esa jornada. El tope es la vida útil de 5 años; una revisión diaria avisa al llegar al 90 % y al 100 %.
 
