@@ -140,6 +140,7 @@ components:
         status: { $ref: '#/components/schemas/Estado' }
         location: { type: string, example: Soporte técnico }
         description: { type: string }
+        entryDate: { type: [string, 'null'], format: date, description: Fecha de ingreso a la universidad (base de las horas de uso) }
         images:
           type: array
           items:
@@ -154,13 +155,14 @@ components:
       items: { type: string, format: byte }
     EquipoNuevo:
       type: object
-      required: [name, category, status, location, description]
+      required: [name, category, status, location, description, entryDate]
       properties:
         name: { type: string, maxLength: 120, example: Proyector Epson }
         category: { type: string, maxLength: 60, example: Proyectores }
         status: { type: string, enum: [disponible, mantenimiento, fuera_servicio] }
         location: { type: string, maxLength: 120, example: Laboratorio 1 }
         description: { type: string, maxLength: 2000, example: Proyector con cable HDMI }
+        entryDate: { type: string, format: date, example: '2026-03-02', description: No puede ser posterior a hoy }
         photos: { $ref: '#/components/schemas/Fotos' }
     EquipoEdicion:
       type: object
@@ -171,6 +173,7 @@ components:
         status: { $ref: '#/components/schemas/Estado' }
         location: { type: string, maxLength: 120 }
         description: { type: string, maxLength: 2000 }
+        entryDate: { type: string, format: date, description: Opcional; si no se envía se conserva }
         photos: { $ref: '#/components/schemas/Fotos' }
         removeImageIds:
           type: array

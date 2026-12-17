@@ -17,7 +17,9 @@ function autorizar(usuario: Usuario, mensaje: string) {
 }
 
 function fotos(base64: string[] | undefined) {
-  return (base64 ?? []).map((foto) => prepararFoto(decodificar(foto, 'La imagen no es válida o supera el límite.')))
+  return (base64 ?? []).map((foto) =>
+    prepararFoto(decodificar(foto, 'La imagen no es válida o supera el límite.'))
+  )
 }
 
 async function guardarFotos(equipmentId: number, lista: { bytes: Buffer }[]) {
@@ -31,11 +33,16 @@ export default class EquiposController {
   async index() {
     const [equipos, imagenes] = await Promise.all([
       Equipo.find().sort({ code: 1 }).lean<EquipoDoc[]>(),
-      Imagen.find({}, { id: 1, equipmentId: 1 }).sort({ id: 1 }).lean<{ id: number; equipmentId: number }[]>(),
+      Imagen.find({}, { id: 1, equipmentId: 1 })
+        .sort({ id: 1 })
+        .lean<{ id: number; equipmentId: number }[]>(),
     ])
     const porEquipo = new Map<number, ReturnType<typeof imagenUrl>[]>()
     for (const imagen of imagenes) {
-      porEquipo.set(imagen.equipmentId, [...(porEquipo.get(imagen.equipmentId) ?? []), imagenUrl(imagen.id)])
+      porEquipo.set(imagen.equipmentId, [
+        ...(porEquipo.get(imagen.equipmentId) ?? []),
+        imagenUrl(imagen.id),
+      ])
     }
     return { equipment: equipos.map((e) => ({ ...publico(e), images: porEquipo.get(e.id) ?? [] })) }
   }
@@ -44,7 +51,9 @@ export default class EquiposController {
   async show({ params }: HttpContext) {
     const equipo = await Equipo.findOne({ id: Number(params.id) }).lean<EquipoDoc>()
     if (!equipo) throw noEncontrado('El equipo no existe.')
-    const imagenes = await Imagen.find({ equipmentId: equipo.id }, { id: 1 }).sort({ id: 1 }).lean<{ id: number }[]>()
+    const imagenes = await Imagen.find({ equipmentId: equipo.id }, { id: 1 })
+      .sort({ id: 1 })
+      .lean<{ id: number }[]>()
     return { equipment: { ...publico(equipo), images: imagenes.map((i) => imagenUrl(i.id)) } }
   }
 
@@ -61,6 +70,7 @@ export default class EquiposController {
       status: datos.status,
       location: datos.location,
       description: datos.description,
+      entryDate: datos.entryDate,
     })
     try {
       await guardarFotos(equipo.id, preparadas)
@@ -71,7 +81,9 @@ export default class EquiposController {
       throw error
     }
     publicar(`equipment.created:${equipo.id}`, usuario.id)
-    return response.status(201).send({ equipment: { ...publico(equipo.toObject() as EquipoDoc), images: [] } })
+    return response
+      .status(201)
+      .send({ equipment: { ...publico(equipo.toObject() as EquipoDoc), images: [] } })
   }
 
   /** PUT /api/v1/equipment/:id: datos, estado e imágenes. */
@@ -85,16 +97,33 @@ export default class EquiposController {
     const quitar = datos.removeImageIds ?? []
     const restantes = await Imagen.countDocuments({ equipmentId: actual.id, id: { $nin: quitar } })
     if (restantes + preparadas.length > 5) {
-      throw invalido('Puedes guardar hasta 5 imágenes por equipo. Retira alguna imagen antes de agregar más.')
+      throw invalido(
+        'Puedes guardar hasta 5 imágenes por equipo. Retira alguna imagen antes de agregar más.'
+      )
     }
-    const mismaCategoria = actual.category.trim().toLocaleLowerCase('es') === datos.category.trim().toLocaleLowerCase('es')
+    const mismaCategoria =
+      actual.category.trim().toLocaleLowerCase('es') ===
+      datos.category.trim().toLocaleLowerCase('es')
     const code = mismaCategoria ? actual.code : await siguienteCodigo(datos.category)
     // Control de concurrencia optimista: solo se guarda si nadie cambió el estado entretanto.
     const cambio = await Equipo.updateOne(
       { id: actual.id, status: actual.status },
-      { $set: { code, name: datos.name, category: datos.category, status: estado, location: datos.location, description: datos.description } }
+      {
+        $set: {
+          code,
+          name: datos.name,
+          category: datos.category,
+          status: estado,
+          location: datos.location,
+          description: datos.description,
+          ...(datos.entryDate ? { entryDate: datos.entryDate } : {}),
+        },
+      }
     )
-    if (cambio.matchedCount === 0) throw conflicto('La unidad cambió mientras la editabas. Actualiza el catálogo y vuelve a intentarlo.')
+    if (cambio.matchedCount === 0)
+      throw conflicto(
+        'La unidad cambió mientras la editabas. Actualiza el catálogo y vuelve a intentarlo.'
+      )
     if (quitar.length) await Imagen.deleteMany({ equipmentId: actual.id, id: { $in: quitar } })
     await guardarFotos(actual.id, preparadas)
     publicar(`equipment.updated:${actual.id}`, usuario.id)
@@ -109,8 +138,14 @@ export default class EquiposController {
     if (!actual) throw noEncontrado('El equipo no existe.')
     const estado = estadoDeshabilitado(actual.status)
     if (estado !== actual.status) {
-      const cambio = await Equipo.updateOne({ id, status: actual.status }, { $set: { status: estado } })
-      if (cambio.matchedCount === 0) throw conflicto('La unidad cambió mientras la editabas. Actualiza el catálogo y vuelve a intentarlo.')
+      const cambio = await Equipo.updateOne(
+        { id, status: actual.status },
+        { $set: { status: estado } }
+      )
+      if (cambio.matchedCount === 0)
+        throw conflicto(
+          'La unidad cambió mientras la editabas. Actualiza el catálogo y vuelve a intentarlo.'
+        )
       publicar(`equipment.disabled:${id}`, usuario.id)
     }
     return { message: 'Equipo deshabilitado. Su historial se conserva.' }
@@ -118,9 +153,13 @@ export default class EquiposController {
 
   /** GET /api/v1/equipment-images/:id */
   async image({ params, response }: HttpContext) {
-    const imagen = await Imagen.findOne({ id: Number(params.id) }).lean<{ content: { buffer: Uint8Array } | Buffer }>()
+    const imagen = await Imagen.findOne({ id: Number(params.id) }).lean<{
+      content: { buffer: Uint8Array } | Buffer
+    }>()
     if (!imagen) throw noEncontrado('La imagen no existe.')
-    const contenido = Buffer.isBuffer(imagen.content) ? imagen.content : Buffer.from(imagen.content.buffer)
+    const contenido = Buffer.isBuffer(imagen.content)
+      ? imagen.content
+      : Buffer.from(imagen.content.buffer)
     response.header('Content-Type', 'image/jpeg')
     response.header('Cache-Control', 'private, no-store')
     response.header('X-Content-Type-Options', 'nosniff')
