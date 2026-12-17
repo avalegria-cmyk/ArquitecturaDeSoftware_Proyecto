@@ -9,7 +9,11 @@ const initial = {
   status: "disponible",
   location: "",
   description: "",
+  entryDate: "",
 };
+// Fecha de hoy en Ecuador (AAAA-MM-DD) para el campo de ingreso.
+const today = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "America/Guayaquil" });
 export function EquipmentForm({
   api,
   items,
@@ -20,9 +24,9 @@ export function EquipmentForm({
   const [form, setForm] = useState(
     equipment
       ? Object.fromEntries(
-          Object.keys(initial).map((key) => [key, equipment[key]]),
+          Object.keys(initial).map((key) => [key, equipment[key] ?? ""]),
         )
-      : initial,
+      : { ...initial, entryDate: today() },
   );
   const [photos, setPhotos] = useState([]),
     [removeImageIds, setRemoveImageIds] = useState([]),
@@ -53,7 +57,9 @@ export function EquipmentForm({
     try {
       const payload = {
         ...Object.fromEntries(
-          Object.entries(form).map(([key, value]) => [key, value.trim()]),
+          Object.entries(form)
+            .map(([key, value]) => [key, value.trim()])
+            .filter(([key, value]) => key !== "entryDate" || value),
         ),
         photos: photos.map((photo) => photo.base64),
       };
@@ -151,11 +157,12 @@ export function EquipmentForm({
               </datalist>
             </label>
             <label>
-              {equipment
-                ? "Estado del equipo"
-                : "Estado inicial"}
+              {equipment ? "Estado del equipo" : "Estado inicial"}
               <select
-                disabled={equipment?.status === "prestado" || equipment?.status === "mantenimiento"}
+                disabled={
+                  equipment?.status === "prestado" ||
+                  equipment?.status === "mantenimiento"
+                }
                 name="status"
                 value={form.status}
                 onChange={update}
@@ -171,6 +178,21 @@ export function EquipmentForm({
                 <option value="mantenimiento">En mantenimiento</option>
                 <option value="fuera_servicio">Fuera de servicio</option>
               </select>
+            </label>
+            <label>
+              Fecha de ingreso
+              <input
+                type="date"
+                name="entryDate"
+                value={form.entryDate}
+                onChange={update}
+                max={today()}
+                required={!equipment}
+                aria-describedby="entry-date-help"
+              />
+              <small id="entry-date-help" className="form-hint">
+                Desde esta fecha se cuentan sus horas de uso.
+              </small>
             </label>
             <label className="full-width">
               Ubicación

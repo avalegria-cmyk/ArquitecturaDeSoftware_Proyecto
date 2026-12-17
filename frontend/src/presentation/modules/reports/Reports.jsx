@@ -1,4 +1,5 @@
 import { ExcelIcon } from "./ExcelIcon.jsx";
+import { UsageTable } from "./UsageTable.jsx";
 import { useEffect, useState } from "react";
 import { History, LoaderCircle } from "lucide-react";
 import { useRealtimeRevision } from "../../components/RealtimeContext.jsx";
@@ -291,6 +292,7 @@ export function Reports({ api }) {
           )}
         </>
       )}
+      {!selected && <UsageTable api={api} />}
     </>
   );
 }
