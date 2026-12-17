@@ -69,6 +69,7 @@ services:
       APP_KEY: ${CATALOGO_APP_KEY}
       APP_URL: http://catalogo:3002
       MONGO_URL: mongodb://catalogo:${CATALOGO_DB_PASSWORD}@mongo:27017/catalogo_db
+      IDENTIDAD_URL: http://identidad:3001
     depends_on:
       mongo:
         condition: service_healthy
