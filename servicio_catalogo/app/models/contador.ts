@@ -1,7 +1,10 @@
 import mongoose, { Schema } from 'mongoose'
 
 /** Secuencias atómicas: ids numéricos y correlativos de código (LAP-001, CAM-002...). */
-const contadorSchema = new Schema({ _id: String, seq: Number }, { collection: 'counters', versionKey: false })
+const contadorSchema = new Schema(
+  { _id: String, seq: Number },
+  { collection: 'counters', versionKey: false }
+)
 const Contador = mongoose.model('Contador', contadorSchema)
 
 export async function siguiente(nombre: string): Promise<number> {

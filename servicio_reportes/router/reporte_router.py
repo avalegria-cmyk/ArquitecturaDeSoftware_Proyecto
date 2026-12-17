@@ -4,7 +4,7 @@ from fastapi.responses import Response
 from controllers import reporte_controller
 from seguridad import Usuario, solo_interno, usuario_actual
 from services.excel import exportar
-from services import horas, vida_util
+from services import estadisticas, historial, horas, vida_util
 
 router = APIRouter(prefix="/api/v1/reports", tags=["reportes"], dependencies=[Depends(solo_interno)])
 
@@ -45,3 +45,28 @@ async def horas_de_uso(usuario: Usuario = Depends(usuario_actual), equipo: int |
     return {"equipment": await vida_util.calcular(equipo),
             "rules": {"workdayStart": "07:00", "workdayEnd": "16:00", "hoursPerDay": horas.HORAS_DIA, "workdays": "lunes a viernes (feriados incluidos)",
                       "usefulLifeYears": horas.VIDA_UTIL_ANIOS, "warningPercent": int(horas.AVISO * 100)}}
+
+
+@router.get("/equipment/{equipment_id}/history")
+async def historial_equipo(equipment_id: int, usuario: Usuario = Depends(usuario_actual)):
+    """Trazabilidad completa de un equipo: ingreso, acciones con su acta, préstamos, revisiones y reportes de daño."""
+    autorizar(usuario)
+    if equipment_id < 1:
+        raise HTTPException(422, "Selecciona un equipo válido.")
+    return await historial.historial(equipment_id)
+
+
+@router.get("/stats")
+async def estadisticas_equipos(request: Request, usuario: Usuario = Depends(usuario_actual)):
+    """Estadísticas de unos equipos (?equipmentIds=1,2), de un laboratorio (?labId=3) o de todos (sin filtros)."""
+    autorizar(usuario)
+    ids_texto = request.query_params.get("equipmentIds", "")
+    lab_texto = request.query_params.get("labId")
+    partes = [x.strip() for x in ids_texto.split(",") if x.strip()]
+    if any(not x.isdigit() or int(x) < 1 for x in partes) or len(partes) > 200:
+        raise HTTPException(422, "Selecciona equipos válidos (hasta 200).")
+    if lab_texto is not None and (not lab_texto.isdigit() or int(lab_texto) < 1):
+        raise HTTPException(422, "Selecciona un laboratorio válido.")
+    if partes and lab_texto:
+        raise HTTPException(422, "Elige equipos o un laboratorio, no los dos.")
+    return await estadisticas.estadisticas([int(x) for x in partes], int(lab_texto) if lab_texto else None)

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, LoaderCircle } from "lucide-react";
 import { preparePhoto, photoSize } from "../../../infrastructure/photo.js";
 import { Modal } from "../../components/Modal.jsx";
@@ -10,6 +10,7 @@ const initial = {
   location: "",
   description: "",
   entryDate: "",
+  responsibleId: "",
 };
 // Fecha de hoy en Ecuador (AAAA-MM-DD) para el campo de ingreso.
 const today = () =>
@@ -24,7 +25,12 @@ export function EquipmentForm({
   const [form, setForm] = useState(
     equipment
       ? Object.fromEntries(
-          Object.keys(initial).map((key) => [key, equipment[key] ?? ""]),
+          Object.keys(initial).map((key) => [
+            key,
+            key === "responsibleId"
+              ? String(equipment.responsible?.id ?? "")
+              : (equipment[key] ?? ""),
+          ]),
         )
       : { ...initial, entryDate: today() },
   );
@@ -36,6 +42,17 @@ export function EquipmentForm({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [teachers, setTeachers] = useState(null);
+  useEffect(() => {
+    let active = true;
+    api
+      .equipmentTeachers()
+      .then((r) => active && setTeachers(r.teachers))
+      .catch((e) => active && (setTeachers([]), setError(e.message)));
+    return () => {
+      active = false;
+    };
+  }, [api]);
   const categories = [
     ...new Set([
       "Computadoras",
@@ -59,7 +76,13 @@ export function EquipmentForm({
         ...Object.fromEntries(
           Object.entries(form)
             .map(([key, value]) => [key, value.trim()])
-            .filter(([key, value]) => key !== "entryDate" || value),
+            .filter(
+              ([key, value]) =>
+                !["entryDate", "responsibleId"].includes(key) || value,
+            )
+            .map(([key, value]) =>
+              key === "responsibleId" ? [key, Number(value)] : [key, value],
+            ),
         ),
         photos: photos.map((photo) => photo.base64),
       };
@@ -193,6 +216,26 @@ export function EquipmentForm({
               <small id="entry-date-help" className="form-hint">
                 Desde esta fecha se cuentan sus horas de uso.
               </small>
+            </label>
+            <label>
+              Docente responsable
+              <select
+                name="responsibleId"
+                value={form.responsibleId}
+                onChange={update}
+                required={!equipment || !equipment.responsible}
+              >
+                <option value="">
+                  {teachers === null
+                    ? "Cargando docentes…"
+                    : "Selecciona el docente a cargo"}
+                </option>
+                {(teachers || []).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className="full-width">
               Ubicación

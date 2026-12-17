@@ -8,6 +8,7 @@ import { siguienteCodigo } from '#services/codigo_equipo'
 import { decodificar, prepararFoto } from '#services/foto'
 import { estadoDeshabilitado, siguienteEstado } from '#services/estado_equipo'
 import { publicar } from '#services/eventos'
+import { docenteResponsable, docentes } from '#services/docentes'
 import { validarAlta, validarEdicion, validarId } from '#validators/equipo'
 
 const imagenUrl = (id: number) => ({ id, url: `/api/v1/equipment-images/${id}` })
@@ -62,6 +63,7 @@ export default class EquiposController {
     autorizar(usuario, 'Solo el administrador y el encargado pueden agregar equipos.')
     const datos = await request.validateUsing(validarAlta)
     const preparadas = fotos(datos.photos)
+    const responsable = await docenteResponsable(datos.responsibleId)
     const equipo = await Equipo.create({
       id: await siguiente('equipment'),
       code: await siguienteCodigo(datos.category),
@@ -71,6 +73,7 @@ export default class EquiposController {
       location: datos.location,
       description: datos.description,
       entryDate: datos.entryDate,
+      responsible: responsable,
     })
     try {
       await guardarFotos(equipo.id, preparadas)
@@ -105,6 +108,8 @@ export default class EquiposController {
       actual.category.trim().toLocaleLowerCase('es') ===
       datos.category.trim().toLocaleLowerCase('es')
     const code = mismaCategoria ? actual.code : await siguienteCodigo(datos.category)
+    const responsable = datos.responsibleId ? await docenteResponsable(datos.responsibleId) : null
+    const cambioResponsable = responsable && responsable.id !== actual.responsible?.id
     // Control de concurrencia optimista: solo se guarda si nadie cambió el estado entretanto.
     const cambio = await Equipo.updateOne(
       { id: actual.id, status: actual.status },
@@ -114,9 +119,11 @@ export default class EquiposController {
           name: datos.name,
           category: datos.category,
           status: estado,
-          location: datos.location,
+          // Si la unidad está en un laboratorio, su ubicación es la del laboratorio.
+          location: actual.labId ? actual.location : datos.location,
           description: datos.description,
           ...(datos.entryDate ? { entryDate: datos.entryDate } : {}),
+          ...(responsable ? { responsible: responsable } : {}),
         },
       }
     )
@@ -127,6 +134,8 @@ export default class EquiposController {
     if (quitar.length) await Imagen.deleteMany({ equipmentId: actual.id, id: { $in: quitar } })
     await guardarFotos(actual.id, preparadas)
     publicar(`equipment.updated:${actual.id}`, usuario.id)
+    if (cambioResponsable)
+      publicar(`equipment.responsible:${actual.id}:${responsable.id}`, usuario.id)
     return { message: 'Equipo modificado.' }
   }
 
@@ -149,6 +158,12 @@ export default class EquiposController {
       publicar(`equipment.disabled:${id}`, usuario.id)
     }
     return { message: 'Equipo deshabilitado. Su historial se conserva.' }
+  }
+
+  /** GET /api/v1/equipment/teachers: docentes que pueden quedar como responsables. */
+  async teachers({ usuario }: HttpContext) {
+    autorizar(usuario, 'Solo administrador y encargado pueden asignar responsables.')
+    return { teachers: await docentes() }
   }
 
   /** GET /api/v1/equipment-images/:id */

@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FilePlus2,
   LoaderCircle,
   MousePointerClick,
@@ -17,6 +19,7 @@ const estado = { pendiente: "Pendiente de firma", firmado: "Firmado" };
 
 function SignDialog({ space, onClose, onSign }) {
   const [password, setPassword] = useState("");
+  const [visible, setVisible] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const field = useRef(null);
@@ -31,7 +34,7 @@ function SignDialog({ space, onClose, onSign }) {
     setBusy(true);
     setError("");
     try {
-      await onSign(password);
+      await onSign(password, visible);
     } catch (e) {
       setError(e.message);
       setPassword("");
@@ -68,6 +71,34 @@ function SignDialog({ space, onClose, onSign }) {
         <p className="form-hint">
           Se usa solo para firmar este documento y no se guarda.
         </p>
+        <div className="sign-visibility">
+          <span>Sello de la firma en el documento</span>
+          <div role="group" aria-label="Sello de la firma">
+            <button
+              type="button"
+              className={visible ? "is-active" : ""}
+              aria-pressed={visible}
+              onClick={() => setVisible(true)}
+              disabled={busy}
+            >
+              <Eye size={16} /> Mostrar firma
+            </button>
+            <button
+              type="button"
+              className={!visible ? "is-active" : ""}
+              aria-pressed={!visible}
+              onClick={() => setVisible(false)}
+              disabled={busy}
+            >
+              <EyeOff size={16} /> No mostrar firma
+            </button>
+          </div>
+          <small>
+            {visible
+              ? "En el recuadro aparecerá el sello con el código QR, tu nombre y la fecha."
+              : "El documento queda firmado y verificable, pero el recuadro no muestra el sello."}
+          </small>
+        </div>
         <div className="dialog-actions">
           <button
             type="button"
@@ -111,8 +142,13 @@ function DocumentView({ api, document: initial, onBack, onChanged }) {
     };
   }, [api, doc.id, doc.sha256]);
 
-  async function sign(password) {
-    const result = await api.signDocument(doc.id, space.name, password);
+  async function sign(password, visible) {
+    const result = await api.signDocument(
+      doc.id,
+      space.name,
+      password,
+      visible,
+    );
     setDoc(result.document);
     setSpace(null);
     setSelecting(false);
@@ -200,6 +236,7 @@ function DocumentView({ api, document: initial, onBack, onChanged }) {
                   <small>
                     {s.certificateHolder} ·{" "}
                     {new Date(s.signedAt).toLocaleString("es-EC")}
+                    {s.visible === false && " · sin sello visible"}
                   </small>
                 ) : (
                   <small>Sin firmar</small>
@@ -223,11 +260,19 @@ function DocumentView({ api, document: initial, onBack, onChanged }) {
   );
 }
 
+const actionNames = {
+  mantenimiento: "Envío a mantenimiento",
+  traslado: "Traslado",
+  responsable: "Cambio de responsable",
+  baja: "Baja",
+};
+
 /** Documentos: el técnico genera la solicitud aprobada y ambos firman en su espacio. */
 export function Documents({ api, user }) {
   const revision = useRealtimeRevision();
   const [documents, setDocuments] = useState(null);
   const [requests, setRequests] = useState([]);
+  const [movements, setMovements] = useState([]);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
@@ -238,11 +283,13 @@ export function Documents({ api, user }) {
     Promise.all([
       api.documents(),
       technician ? api.documentRequests() : { requests: [] },
+      api.documentMovements(),
     ])
-      .then(([d, r]) => {
+      .then(([d, r, m]) => {
         if (!active) return;
         setDocuments(d.documents);
         setRequests(r.requests);
+        setMovements(m.movements);
         setError("");
       })
       .catch((e) => active && setError(e.message));
@@ -258,6 +305,21 @@ export function Documents({ api, user }) {
       const result = await api.createDocument(reservationId);
       setDocuments((list) => [result.document, ...(list || [])]);
       setRequests((list) => list.filter((r) => r.id !== reservationId));
+      setOpen(result.document);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function generateActa(movementId) {
+    setBusy(`m${movementId}`);
+    setError("");
+    try {
+      const result = await api.createActa(movementId);
+      setDocuments((list) => [result.document, ...(list || [])]);
+      setMovements((list) => list.filter((m) => m.id !== movementId));
       setOpen(result.document);
     } catch (e) {
       setError(e.message);
@@ -283,7 +345,10 @@ export function Documents({ api, user }) {
       <div className="page-heading">
         <div>
           <h1>Documentos</h1>
-          <p>Solicitudes aprobadas de préstamo con firma electrónica.</p>
+          <p>
+            Solicitudes aprobadas de préstamo y actas de equipos con firma
+            electrónica.
+          </p>
         </div>
       </div>
       {error && (
@@ -333,6 +398,48 @@ export function Documents({ api, user }) {
           </div>
         </section>
       )}
+      {movements.length > 0 && (
+        <section className="document-requests">
+          <h2>Acciones sin acta</h2>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Acción</th>
+                  <th>Equipos</th>
+                  <th>Motivo</th>
+                  <th>Fecha</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {movements.map((m) => (
+                  <tr key={m.id}>
+                    <td>{actionNames[m.action]}</td>
+                    <td>{m.equipment}</td>
+                    <td>{m.reason}</td>
+                    <td>{formatCampusDate(m.at)}</td>
+                    <td>
+                      <button
+                        className="primary"
+                        onClick={() => generateActa(m.id)}
+                        disabled={busy !== null}
+                      >
+                        {busy === `m${m.id}` ? (
+                          <LoaderCircle className="spin" size={18} />
+                        ) : (
+                          <FilePlus2 size={18} />
+                        )}
+                        Generar acta
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       {documents === null && !error && (
         <p className="form-hint">Cargando documentos…</p>
       )}
@@ -352,7 +459,7 @@ export function Documents({ api, user }) {
             <thead>
               <tr>
                 <th>Folio</th>
-                <th>Solicitud</th>
+                <th>Documento</th>
                 <th>Elaborado por</th>
                 <th>Fecha</th>
                 <th>Estado</th>
@@ -365,7 +472,11 @@ export function Documents({ api, user }) {
                   <td>
                     <strong>{d.folio}</strong>
                   </td>
-                  <td>#{d.reservationId}</td>
+                  <td>
+                    {d.reservationId
+                      ? `Solicitud de préstamo #${d.reservationId}`
+                      : d.title}
+                  </td>
                   <td>{d.createdBy.name}</td>
                   <td>{new Date(d.createdAt).toLocaleDateString("es-EC")}</td>
                   <td>

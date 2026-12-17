@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import * as controlador from "../controllers/mantenimiento.controller";
+import * as danos from "../controllers/danos.controller";
 import { noAutorizado } from "../services/errores";
 
 /** Solo el API Gateway y los otros microservicios conocen el token interno. */
@@ -37,6 +38,24 @@ export const mantenimientoRouter = (app: FastifyInstance) => {
     return res.header("Content-Type", "image/jpeg").header("Cache-Control", "private, no-store")
       .header("X-Content-Type-Options", "nosniff").send(Buffer.from(bytes));
   });
+
+  // Reportes de daño: los crea cualquier usuario y los atiende el personal del laboratorio.
+  app.post("/api/v1/maintenance/damage-reports", async (req, res) => res.code(201).send(await danos.reportar(usuario(req), req.body)));
+
+  app.get<{ Querystring: { status?: string; equipmentId?: string } }>("/api/v1/maintenance/damage-reports", async (req) =>
+    danos.listar(usuario(req), { status: req.query.status, equipmentId: Number(req.query.equipmentId) || undefined }));
+
+  app.patch<{ Params: { id: string } }>("/api/v1/maintenance/damage-reports/:id", async (req) =>
+    danos.atender(usuario(req), Number(req.params.id), req.body));
+
+  app.get<{ Params: { id: string } }>("/api/v1/maintenance/damage-reports/:id/photo", async (req, res) => {
+    const bytes = danos.foto(usuario(req), Number(req.params.id));
+    return res.header("Content-Type", "image/jpeg").header("Cache-Control", "private, no-store")
+      .header("X-Content-Type-Options", "nosniff").send(Buffer.from(bytes));
+  });
+
+  app.get<{ Querystring: { equipmentId?: string } }>("/internal/damage-reports", async (req) =>
+    danos.internos(req.query.equipmentId ? Number(req.query.equipmentId) : undefined));
 
   app.get<{ Querystring: { equipmentId?: string } }>("/internal/reviews", async (req) =>
     controlador.internas(req.query.equipmentId ? Number(req.query.equipmentId) : undefined));

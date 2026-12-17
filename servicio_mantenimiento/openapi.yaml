@@ -14,6 +14,8 @@ servers:
     description: API Gateway directo
 tags:
   - name: Mantenimiento
+  - name: Reportes de daño
+    description: Reporte de un equipo dañado hecho por un docente o un estudiante
 security:
   - cookieSesion: []
 paths:
@@ -109,6 +111,100 @@ paths:
         '401': { $ref: '#/components/responses/NoAutorizado' }
         '403': { $ref: '#/components/responses/Prohibido' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
+  /api/v1/maintenance/damage-reports:
+    get:
+      tags: [Reportes de daño]
+      summary: Reportes de daño (el personal ve todos; docentes y estudiantes, solo los suyos)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pendiente, en_mantenimiento, descartado, resuelto] } }
+        - { name: equipmentId, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Reportes, del más reciente al más antiguo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reports: { type: array, items: { $ref: '#/components/schemas/ReporteDano' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+    post:
+      tags: [Reportes de daño]
+      summary: Reportar un equipo dañado (cualquier usuario)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [equipmentId, severity, description]
+              properties:
+                equipmentId: { type: integer, minimum: 1, example: 5 }
+                severity: { type: string, enum: [leve, moderado, grave] }
+                description: { type: string, minLength: 10, maxLength: 1000, example: La pantalla parpadea al encender }
+                photo: { type: [string, 'null'], format: byte, description: JPEG en base64 (opcional), hasta 4 MB }
+      responses:
+        '201':
+          description: Reporte registrado como pendiente
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  report: { $ref: '#/components/schemas/ReporteDano' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/maintenance/damage-reports/{id}:
+    patch:
+      tags: [Reportes de daño]
+      summary: Atender un reporte (jefe y técnico de laboratorio)
+      description: |
+        - `en_mantenimiento`: el equipo ya se envió a mantenimiento con una acción en lote (`movementId`, con su acta).
+          Cuando se registra la revisión del equipo, el reporte pasa solo a `resuelto`.
+        - `descartado`: requiere `note` con el motivo.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [en_mantenimiento, descartado] }
+                movementId: { type: integer, minimum: 1 }
+                note: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Reporte atendido
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  report: { $ref: '#/components/schemas/ReporteDano' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /api/v1/maintenance/damage-reports/{id}/photo:
+    get:
+      tags: [Reportes de daño]
+      summary: Foto del daño (personal del laboratorio o quien la envió)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Foto JPEG
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
 components:
   securitySchemes:
     cookieSesion:
@@ -126,6 +222,22 @@ components:
         reviewer: { type: string }
         reviewedAt: { type: string, format: date-time }
         photoUrl: { type: string, example: /api/v1/maintenance/reviews/1/photo }
+    ReporteDano:
+      type: object
+      properties:
+        id: { type: integer }
+        equipment: { type: object, properties: { id: { type: integer }, code: { type: string }, name: { type: string }, location: { type: string } } }
+        reporter: { type: object, properties: { id: { type: integer }, name: { type: string }, role: { type: string } } }
+        severity: { type: string, enum: [leve, moderado, grave] }
+        description: { type: string }
+        status: { type: string, enum: [pendiente, en_mantenimiento, descartado, resuelto] }
+        photoUrl: { type: [string, 'null'] }
+        movementId: { type: [integer, 'null'], description: Acción en lote (acta) con la que se envió a mantenimiento }
+        reviewId: { type: [integer, 'null'], description: Revisión que lo resolvió }
+        resolutionNote: { type: [string, 'null'] }
+        resolvedBy: { type: [string, 'null'] }
+        resolvedAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
     Error:
       type: object
       properties:
@@ -148,6 +260,11 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     Invalido:
       description: Datos o foto no válidos, o el equipo no existe
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflicto:
+      description: El reporte ya fue atendido, el equipo no está en mantenimiento o ya hay un reporte pendiente
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }

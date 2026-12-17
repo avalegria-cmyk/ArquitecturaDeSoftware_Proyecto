@@ -86,6 +86,27 @@ async function binary(path) {
 export const api = {
   subscribeChanges,
   usage: () => request("/reports/usage"),
+  equipmentTeachers: () => request("/equipment/teachers"),
+  labs: () => request("/labs"),
+  lab: (id) => request(`/labs/${id}`),
+  createLab: (lab) =>
+    request("/labs", { method: "POST", body: JSON.stringify(lab) }),
+  updateLab: ({ id, ...lab }) =>
+    request(`/labs/${id}`, { method: "PUT", body: JSON.stringify(lab) }),
+  deleteLab: (id) => request(`/labs/${id}`, { method: "DELETE" }),
+  placeEquipment: (labId, seat) =>
+    request(`/labs/${labId}/seats`, {
+      method: "PUT",
+      body: JSON.stringify(seat),
+    }),
+  unplaceEquipment: (labId, equipmentId) =>
+    request(`/labs/${labId}/seats/${equipmentId}`, { method: "DELETE" }),
+  equipmentAction: (action) =>
+    request("/equipment/actions", {
+      method: "POST",
+      body: JSON.stringify(action),
+    }),
+  equipmentMovements: (id) => request(`/equipment/${id}/movements`),
   mySignature: () => request("/signatures/me"),
   uploadSignature: (file, password) => {
     const form = new FormData();
@@ -101,11 +122,17 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ reservationId }),
     }),
+  documentMovements: () => request("/documents/movements"),
+  createActa: (movementId) =>
+    request("/documents", {
+      method: "POST",
+      body: JSON.stringify({ movementId }),
+    }),
   documentPdf: (id) => binary(`/documents/${id}/pdf`),
-  signDocument: (id, space, password) =>
+  signDocument: (id, space, password, visible = true) =>
     request(`/documents/${id}/signatures`, {
       method: "POST",
-      body: JSON.stringify({ space, password }),
+      body: JSON.stringify({ space, password, visible }),
     }),
   reports: () => request("/reports"),
   exportReport: async (id = null) => {
@@ -165,6 +192,29 @@ export const api = {
     }),
   maintenanceReviews: () => request("/maintenance/reviews"),
   maintenance: () => request("/maintenance"),
+  reportDamage: (report) =>
+    request("/maintenance/damage-reports", {
+      method: "POST",
+      body: JSON.stringify(report),
+    }),
+  damageReports: (status) =>
+    request(
+      `/maintenance/damage-reports${status ? `?status=${encodeURIComponent(status)}` : ""}`,
+    ),
+  attendDamage: (id, data) =>
+    request(`/maintenance/damage-reports/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  equipmentHistory: (id) => request(`/reports/equipment/${id}/history`),
+  stats: ({ equipmentIds = [], labId = null } = {}) => {
+    const query = labId
+      ? `?labId=${labId}`
+      : equipmentIds.length
+        ? `?equipmentIds=${equipmentIds.join(",")}`
+        : "";
+    return request(`/reports/stats${query}`);
+  },
   loans: () => request("/loans"),
   recordLoan: (phase, { reservationId, ...payload }) =>
     phase === "inicio"

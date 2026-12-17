@@ -11,7 +11,7 @@ from pyhanko.pdf_utils.reader import PdfFileReader
 from pyhanko.pdf_utils.text import TextBoxStyle
 from pyhanko.sign import fields, signers
 from pyhanko.sign.validation import validate_pdf_signature
-from pyhanko.stamp import QRStampStyle
+from pyhanko.stamp import QRStampStyle, TextStampStyle
 from pyhanko_certvalidator import ValidationContext
 
 from services.certificados import FirmaInvalida
@@ -24,6 +24,8 @@ ESTILO = QRStampStyle(
     background=None,
     text_box_style=TextBoxStyle(font=SimpleFontEngineFactory("Helvetica", 0.5), font_size=8, leading=10),
 )
+# Firma oculta: el PDF queda firmado (PAdES) y verificable, pero el recuadro no muestra el sello.
+SIN_SELLO = TextStampStyle(stamp_text=" ", border_width=0, background=None)
 # Los .p12 de prueba no tienen una cadena reconocida: se omiten esos avisos en los logs.
 logging.getLogger("pyhanko.sign.validation").setLevel(logging.CRITICAL)
 
@@ -38,7 +40,8 @@ def con_campos(pdf: bytes, espacios: list[Espacio]) -> bytes:
     return salida.getvalue()
 
 
-def firmar(pdf: bytes, campo: str, p12: bytes, contrasena: str, url: str, motivo: str, ubicacion: str = "Santo Domingo, Ecuador") -> bytes:
+def firmar(pdf: bytes, campo: str, p12: bytes, contrasena: str, url: str, motivo: str, ubicacion: str = "Santo Domingo, Ecuador",
+           visible: bool = True) -> bytes:
     try:
         firmante = signers.SimpleSigner.load_pkcs12_data(p12, other_certs=None, passphrase=contrasena.encode("utf-8"))
     except Exception:
@@ -46,8 +49,8 @@ def firmar(pdf: bytes, campo: str, p12: bytes, contrasena: str, url: str, motivo
     if firmante is None:
         raise FirmaInvalida("La contraseña no coincide con la firma electrónica.")
     metadatos = signers.PdfSignatureMetadata(field_name=campo, reason=motivo, location=ubicacion)
-    firmador = signers.PdfSigner(metadatos, signer=firmante, stamp_style=ESTILO)
-    salida = firmador.sign_pdf(IncrementalPdfFileWriter(io.BytesIO(pdf)), appearance_text_params={"url": url})
+    firmador = signers.PdfSigner(metadatos, signer=firmante, stamp_style=ESTILO if visible else SIN_SELLO)
+    salida = firmador.sign_pdf(IncrementalPdfFileWriter(io.BytesIO(pdf)), appearance_text_params={"url": url} if visible else None)
     return salida.getvalue()
 
 

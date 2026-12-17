@@ -51,7 +51,7 @@ La primera construcción tarda varios minutos. Para comprobar que todo arrancó,
    Crea `firmas_prueba/tecnico.p12`, `jefe.p12` y `docente.p12`. La contraseña de las tres es `Prueba2026!`. Son de una CA de pruebas y no sirven fuera del proyecto; la carpeta no se sube a Git.
 2. En Postman, importa `docs/postman/UniEquipos-Microservicios.postman_collection.json`. En **Settings → General → Working directory** elige la carpeta `PROGRAMAu2` para que Postman encuentre los `.p12`.
 3. Abre la colección y elige **Run collection**. Ejecuta todas las carpetas en orden (0 a 9).
-4. Resultado esperado: 69 peticiones y 104 verificaciones en verde.
+4. Resultado esperado: 122 peticiones y 183 verificaciones en verde.
 
 También puedes probar cada ruta desde **Swagger UI** en [localhost:8088/docs](http://localhost:8088/docs/): elige el servicio arriba a la derecha, inicia sesión con `POST /api/v1/auth/session` (*Try it out → Execute*) y luego prueba las demás rutas. Comprueba también que una ruta sin versión, como `/api/equipment`, responda **410**.
 
@@ -92,7 +92,29 @@ Abre [localhost:8088](http://localhost:8088). Las cuentas están en el README.
 | 17 | Jefe de laboratorio | Cargar `jefe.p12`, abrir el documento y firmar el recuadro derecho | Estado "Firmado" |
 | 18 | Cualquiera | Escanear el QR o pulsar **Verificar** | Página pública con las dos firmas "Íntegra" |
 | 19 | Jefe o técnico | Escribir 5 veces una contraseña equivocada al firmar | La sexta vez responde que espere 10 minutos |
-| 20 | Técnico | **Catálogo** → nuevo equipo con fecha de ingreso | **Reportes** → *Horas de uso y vida útil* muestra sus horas desde esa fecha |
+| 20 | Técnico | **Catálogo** → nuevo equipo con fecha de ingreso y docente responsable | **Reportes** → *Horas de uso y vida útil* muestra sus horas desde esa fecha; el detalle del equipo muestra su responsable |
+| 21 | Técnico | **Laboratorios** → **Nuevo laboratorio** (por ejemplo 4 filas y 6 columnas) | Aparece su tarjeta con 0 de 24 puestos ocupados |
+| 22 | Técnico | Entrar al laboratorio y hacer clic en un puesto libre → elegir un equipo | El equipo aparece en ese puesto con su código, nombre y responsable; su ubicación pasa a ser el laboratorio |
+| 23 | Técnico | Hacer clic en varios equipos | Quedan marcados y abajo aparece la barra con la cantidad y sus códigos |
+| 24 | Técnico | Reducir el laboratorio a menos filas de las que están ocupadas | Mensaje que pide mover primero los equipos |
+| 25 | Estudiante o docente | Abrir **Laboratorios** | Ve las tarjetas y la cuadrícula, pero no puede modificar nada |
+| 26 | Técnico | Seleccionar dos equipos → **Trasladar** → elegir otro laboratorio y escribir el motivo | Los equipos pasan a los primeros puestos libres del destino y aparece el aviso del acta ATR-… generada |
+| 27 | Técnico | **Documentos** → abrir el acta | El PDF lista cada equipo con su ubicación y puesto, su docente responsable y dónde queda; tiene dos espacios de firma |
+| 28 | Técnico y jefe | Firmar el acta: primero el técnico (izquierda), después el jefe (derecha) | El acta queda «Firmada» y la verificación por QR o folio la muestra íntegra |
+| 29 | Técnico | Seleccionar equipos → **Enviar a mantenimiento** | Quedan en amarillo en la cuadrícula y aparecen en **Mantenimiento**; se genera el acta AMT-… |
+| 30 | Técnico | Seleccionar equipos → **Cambiar responsable** | Todos muestran el nuevo docente y se genera el acta ACR-… |
+| 31 | Técnico | Seleccionar equipos → **Dar de baja** | Salen del laboratorio, quedan dados de baja y se genera el informe IBJ-… |
+| 32 | Técnico | Intentar una acción con un equipo en préstamo (baja) o ya en mantenimiento | Mensaje con el código del equipo que no cumple; no se cambia ninguno |
+| 33 | Estudiante o docente | **Catálogo** → abrir un equipo → **Reportar daño** (gravedad, descripción y foto opcional) | Mensaje de reporte enviado; abajo en el catálogo aparece en «Mis reportes de daño» como Pendiente |
+| 34 | Técnico | **Mantenimiento** → *Reportes de daño* → **A mantenimiento** | El equipo pasa a mantenimiento, se genera su acta AMT-… y el reporte queda «En mantenimiento» |
+| 35 | Técnico | Registrar la revisión de ese equipo | El reporte pasa solo a «Resuelto» y el estudiante lo ve así |
+| 36 | Técnico | Otro reporte → **Descartar** con un motivo | Queda «Descartado» con la observación, visible también para quien reportó |
+| 37 | Técnico o jefe | **Catálogo** → abrir un equipo → **Ver historial** | Línea de tiempo con ingreso, préstamos y devoluciones, revisiones, reportes de daño y acciones, cada una con quién la hizo y el folio de su documento |
+| 38 | Técnico | Firmar un documento eligiendo **No mostrar firma** | El recuadro queda vacío, el panel *Firmas* dice «sin sello visible» y **Verificar** muestra la firma íntegra |
+| 39 | Jefe | Firmar el mismo documento con **Mostrar firma** | Su recuadro muestra el sello con QR, nombre y fecha; el documento queda «Firmado» |
+| 40 | Técnico o jefe | En **Inicio**, *Estadísticas de uso*: cambiar entre *Todos los equipos*, *Un laboratorio* y *Equipos elegidos* | Se actualizan las horas de uso, préstamos, revisiones, reportes de daño, vida útil y el gráfico de préstamos de los últimos 6 meses |
+| 41 | Técnico o jefe | Crear un equipo con fecha de ingreso de hace más de 5 años y abrir **Inicio** | Aparece el *Aviso de vida útil* con el equipo marcado |
+| 42 | Técnico o jefe | En el aviso, **Generar informe de baja** con un motivo | El equipo queda dado de baja, se genera el informe IBJ y el aviso ya no lo muestra |
 
 ## 4. Pruebas de resiliencia
 

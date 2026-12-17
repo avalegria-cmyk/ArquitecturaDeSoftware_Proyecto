@@ -41,6 +41,33 @@ async def reservas(cliente, ids: list[int]):
 
 
 
+async def equipos_de_laboratorio(cliente, lab_id: int):
+    return await _get(cliente, f"{_url('CATALOGO_URL', 'http://catalogo:3002')}/internal/equipment", "catálogo", "equipment",
+                      {"labId": str(lab_id)})
+
+
+async def todos_los_danos(cliente):
+    return await _get(cliente, f"{_url('MANTENIMIENTO_URL', 'http://mantenimiento:3005')}/internal/damage-reports", "mantenimiento",
+                      "reports")
+
+
+async def movimientos(cliente, equipment_id: int):
+    return await _get(cliente, f"{_url('CATALOGO_URL', 'http://catalogo:3002')}/internal/movements", "catálogo", "movements",
+                      {"equipmentId": str(equipment_id)})
+
+
+async def danos(cliente, equipment_id: int):
+    return await _get(cliente, f"{_url('MANTENIMIENTO_URL', 'http://mantenimiento:3005')}/internal/damage-reports", "mantenimiento",
+                      "reports", {"equipmentId": str(equipment_id)})
+
+
+async def documentos(cliente, reservas: list[int], movimientos: list[int]):
+    if not reservas and not movimientos:
+        return []
+    return await _get(cliente, f"{_url('DOCUMENTOS_URL', 'http://documentos:3008')}/internal/documents", "documentos", "documents",
+                      {"reservationIds": ",".join(map(str, reservas)), "movementIds": ",".join(map(str, movimientos))})
+
+
 async def equipo_actual(cliente, equipment_id: int) -> dict | None:
     lista = await equipos(cliente, equipment_id)
     return lista[0] if lista else None

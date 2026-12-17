@@ -12,6 +12,9 @@ const mensajes = new SimpleMessagesProvider({
   'minLength': LIMITES,
   'maxLength': LIMITES,
   'enum': 'Selecciona un estado válido.',
+  'responsibleId.required': 'Selecciona el docente responsable del equipo.',
+  'responsibleId.number': 'Selecciona un docente responsable válido.',
+  'responsibleId.min': 'Selecciona un docente responsable válido.',
   'entryDate.required': 'Indica la fecha de ingreso del equipo.',
   'entryDate.date': 'Indica una fecha de ingreso válida.',
   'entryDate.beforeOrEqual': 'La fecha de ingreso no puede ser posterior a hoy.',
@@ -33,6 +36,7 @@ export const validarAlta = vine.create({
   location: texto(120),
   description: texto(2000),
   entryDate: ingreso,
+  responsibleId: vine.number().withoutDecimals().min(1),
   photos: fotos,
 })
 validarAlta.messagesProvider = mensajes
@@ -45,6 +49,7 @@ export const validarEdicion = vine.create({
   location: texto(120),
   description: texto(2000),
   entryDate: ingreso.optional(),
+  responsibleId: vine.number().withoutDecimals().min(1).optional(),
   photos: fotos,
   removeImageIds: vine.array(vine.number().withoutDecimals().min(1)).maxLength(5).optional(),
 })

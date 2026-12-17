@@ -83,7 +83,7 @@ coleccion = {
         {"key": "fotoBase64", "value": foto_actual()},
         {"key": "equipoId", "value": ""}, {"key": "reservaId", "value": ""}, {"key": "loanId", "value": ""},
         {"key": "docenteId", "value": "9"}, {"key": "requestKey", "value": ""},
-        {"key": "documentoId", "value": ""}, {"key": "folio", "value": ""},
+        {"key": "documentoId", "value": ""}, {"key": "folio", "value": ""}, {"key": "laboratorioId", "value": ""}, {"key": "movimientoId", "value": ""}, {"key": "danoId", "value": ""}, {"key": "equipoAntiguoId", "value": ""}, {"key": "danoDocenteId", "value": ""},
         {"key": "inicioReserva", "value": "2027-01-15T08:00"}, {"key": "finReserva", "value": "2027-01-15T10:00"},
     ],
     "item": [
@@ -108,8 +108,10 @@ coleccion = {
             peticion("Listar equipos", "GET", "/api/v1/equipment", None, 200),
             peticion("Crear equipo", "POST", "/api/v1/equipment",
                      {"name": "Proyector Postman", "category": "Proyectores", "status": "disponible", "location": "Laboratorio 1",
-                      "description": "Creado desde Postman", "entryDate": "2026-03-02", "photos": ["{{fotoBase64}}"]}, 201,
+                      "description": "Creado desde Postman", "entryDate": "2026-03-02", "responsibleId": "{{docenteId}}",
+                      "photos": ["{{fotoBase64}}"]}, 201,
                      "pm.collectionVariables.set('equipoId', pm.response.json().equipment.id);\n"
+                     "pm.test('Tiene docente responsable', () => pm.expect(pm.response.json().equipment.responsible.id).to.eql(Number(pm.collectionVariables.get('docenteId'))));\n"
                      "pm.test('Código automático PRO-xxx', () => pm.expect(pm.response.json().equipment.code).to.match(/^PRO-\\d{3}$/));"),
             peticion("Consultar el equipo creado", "GET", "/api/v1/equipment/{{equipoId}}", None, 200,
                      "pm.test('Tiene su imagen', () => pm.expect(pm.response.json().equipment.images).to.have.length(1));"),
@@ -121,6 +123,27 @@ coleccion = {
                      {"name": "Proyector Postman editado", "category": "Proyectores", "status": "disponible", "location": "Laboratorio 2",
                       "description": "Editado desde Postman"}, 200),
             peticion("Equipo inexistente → 404", "GET", "/api/v1/equipment/999999", None, 404),
+            peticion("Sin docente responsable → 422", "POST", "/api/v1/equipment",
+                     {"name": "Sin responsable", "category": "Proyectores", "status": "disponible", "location": "L",
+                      "description": "D", "entryDate": "2026-03-02"}, 422),
+            peticion("Docentes para responsable", "GET", "/api/v1/equipment/teachers", None, 200,
+                     "pm.test('Lista de docentes', () => pm.expect(pm.response.json().teachers.length).to.be.above(0));"),
+            peticion("Crear laboratorio", "POST", "/api/v1/labs",
+                     {"name": "Laboratorio Postman {{$timestamp}}", "building": "Bloque B", "rows": 3, "columns": 4}, 201,
+                     "pm.collectionVariables.set('laboratorioId', pm.response.json().lab.id);"),
+            peticion("Colocar el equipo en el puesto B3", "PUT", "/api/v1/labs/{{laboratorioId}}/seats",
+                     {"equipmentId": "{{equipoId}}", "row": 2, "column": 3}, 200),
+            peticion("Puesto fuera de la cuadrícula → 422", "PUT", "/api/v1/labs/{{laboratorioId}}/seats",
+                     {"equipmentId": "{{equipoId}}", "row": 9, "column": 1}, 422),
+            peticion("Vista tipo butacas del laboratorio", "GET", "/api/v1/labs/{{laboratorioId}}", None, 200,
+                     "const d = pm.response.json();\n"
+                     "pm.test('El equipo está en B3', () => pm.expect(d.equipment.find(e => e.id == pm.collectionVariables.get('equipoId')).seatName).to.eql('B3'));"),
+            peticion("Reducir el laboratorio dejando el equipo fuera → 409", "PUT", "/api/v1/labs/{{laboratorioId}}",
+                     {"name": "Laboratorio Postman {{$timestamp}}", "rows": 1, "columns": 4}, 409),
+            peticion("Eliminar laboratorio con equipos → 409", "DELETE", "/api/v1/labs/{{laboratorioId}}", None, 409),
+            peticion("Tarjetas de laboratorios", "GET", "/api/v1/labs", None, 200),
+            peticion("Liberar el puesto", "DELETE", "/api/v1/labs/{{laboratorioId}}/seats/{{equipoId}}", None, 200),
+            peticion("Eliminar laboratorio vacío", "DELETE", "/api/v1/labs/{{laboratorioId}}", None, 200),
         ]},
         {"name": "3. Reservas (NestJS + PostgreSQL)", "item": [
             login(*ESTUDIANTE, "Iniciar sesión (estudiante)"),
@@ -169,8 +192,11 @@ coleccion = {
                      {"space": "aprobado", "password": FIRMA}, [403, 409]),
             peticion("Firmar con contraseña incorrecta → 422", "POST", "/api/v1/documents/{{documentoId}}/signatures",
                      {"space": "elaborado", "password": "incorrecta"}, 422),
-            peticion("Técnico firma (izquierda)", "POST", "/api/v1/documents/{{documentoId}}/signatures",
-                     {"space": "elaborado", "password": FIRMA}, 200,
+            peticion("Mostrar firma con un valor que no es sí/no → 422", "POST", "/api/v1/documents/{{documentoId}}/signatures",
+                     {"space": "elaborado", "password": FIRMA, "visible": "no"}, 422),
+            peticion("Técnico firma (izquierda) sin mostrar el sello", "POST", "/api/v1/documents/{{documentoId}}/signatures",
+                     {"space": "elaborado", "password": FIRMA, "visible": False}, 200,
+                     "pm.test('Firma sin sello visible', () => pm.expect(pm.response.json().document.spaces[0].visible).to.eql(false));\n"
                      "pm.test('Sigue pendiente del jefe', () => pm.expect(pm.response.json().document.status).to.eql('pendiente'));"),
             login(*ADMIN, "Iniciar sesión (jefe de laboratorio)"),
             subir_firma("Cargar firma del jefe", "jefe.p12", FIRMA, 200),
@@ -214,6 +240,30 @@ coleccion = {
                      "pm.test('Cuenta desde la fecha de ingreso', () => pm.expect(e.entryDate).to.eql('2026-03-02'));\n"
                      "pm.test('Límite de 5 años', () => pm.expect(e.usefulLifeEnds).to.eql('2031-03-02'));"),
             peticion("Equipo inexistente → 422", "GET", "/api/v1/reports?equipmentId=99999", None, 422),
+            peticion("Estadísticas de todos los equipos", "GET", "/api/v1/reports/stats", None, 200,
+                     "const d = pm.response.json();\n"
+                     "pm.test('Seis meses de préstamos', () => pm.expect(d.monthlyLoans).to.have.length(6));\n"
+                     "pm.test('Cuenta los equipos', () => pm.expect(d.totals.equipment).to.be.above(0));"),
+            peticion("Estadísticas de un equipo", "GET", "/api/v1/reports/stats?equipmentIds={{equipoId}}", None, 200,
+                     "const t = pm.response.json().totals;\n"
+                     "pm.test('Un equipo con un préstamo y una revisión', () => { pm.expect(t.equipment).to.eql(1); pm.expect(t.loans).to.eql(1); pm.expect(t.reviews).to.eql(1); });"),
+            peticion("Estadísticas con ids inválidos → 422", "GET", "/api/v1/reports/stats?equipmentIds=1,abc", None, 422),
+            peticion("Laboratorio sin equipos → 422", "GET", "/api/v1/reports/stats?labId=999999", None, 422),
+            peticion("Equipos y laboratorio a la vez → 422", "GET", "/api/v1/reports/stats?equipmentIds=1&labId=1", None, 422),
+            peticion("Equipo con 5 años de uso", "POST", "/api/v1/equipment",
+                     {"name": "Proyector antiguo Postman", "category": "Proyectores", "status": "disponible", "location": "Bodega",
+                      "description": "Ingresó hace más de 5 años", "entryDate": "2021-01-04", "responsibleId": "{{docenteId}}",
+                      "photos": ["{{fotoBase64}}"]}, 201,
+                     "pm.collectionVariables.set('equipoAntiguoId', pm.response.json().equipment.id);"),
+            peticion("Aviso: vida útil cumplida", "GET", "/api/v1/reports/usage?equipmentId={{equipoAntiguoId}}", None, 200,
+                     "pm.test('Cumplida', () => pm.expect(pm.response.json().equipment[0].lifeStatus).to.eql('cumplida'));"),
+            peticion("Dar de baja el equipo antiguo", "POST", "/api/v1/equipment/actions",
+                     {"action": "baja", "equipmentIds": ["{{equipoAntiguoId}}"], "reason": "Cumplió sus 5 años de vida útil"}, 201,
+                     "pm.collectionVariables.set('movimientoId', pm.response.json().movement.id);"),
+            peticion("Informe de baja del equipo antiguo", "POST", "/api/v1/documents", {"movementId": "{{movimientoId}}"}, 201,
+                     "pm.test('Folio IBJ', () => pm.expect(pm.response.json().document.folio).to.match(/^IBJ-/));"),
+            peticion("Ya no aparece en el aviso", "GET", "/api/v1/reports/usage?equipmentId={{equipoAntiguoId}}", None, 200,
+                     "pm.test('Sin aviso', () => pm.expect(pm.response.json().equipment).to.have.length(0));"),
         ]},
         {"name": "8. GraphQL (en Reportes)", "item": [
             peticion_graphql("Query anidada: equipo con préstamos, reserva y revisiones",
@@ -239,8 +289,87 @@ coleccion = {
                              "{\n  bitacora(limite: 5) { accion servicio fecha }\n}",
                              "pm.test('Trae acciones', () => pm.expect(pm.response.json().data.bitacora.length).to.be.above(0));"),
         ]},
-        {"name": "9. Limpieza", "item": [
-            peticion("Deshabilitar equipo de prueba", "DELETE", "/api/v1/equipment/{{equipoId}}", None, 200),
+        {"name": "9. Reportes de daño y trazabilidad (Mantenimiento + Reportes)", "item": [
+            login(*ESTUDIANTE, "Iniciar sesión (estudiante)"),
+            peticion("Estudiante reporta un daño", "POST", "/api/v1/maintenance/damage-reports",
+                     {"equipmentId": "{{equipoId}}", "severity": "moderado", "description": "La pantalla parpadea al encender"}, 201,
+                     "const r = pm.response.json().report;\n"
+                     "pm.collectionVariables.set('danoId', r.id);\n"
+                     "pm.test('Queda pendiente', () => pm.expect(r.status).to.eql('pendiente'));"),
+            peticion("Repetir el reporte pendiente → 409", "POST", "/api/v1/maintenance/damage-reports",
+                     {"equipmentId": "{{equipoId}}", "severity": "moderado", "description": "La pantalla parpadea al encender"}, 409),
+            peticion("Descripción muy corta → 422", "POST", "/api/v1/maintenance/damage-reports",
+                     {"equipmentId": "{{equipoId}}", "severity": "leve", "description": "roto"}, 422),
+            peticion("Mis reportes", "GET", "/api/v1/maintenance/damage-reports", None, 200,
+                     "pm.test('Solo los propios', () => pm.expect(pm.response.json().reports.every(r => r.reporter.role === 'estudiante')).to.be.true);"),
+            peticion("Estudiante no atiende reportes → 403", "PATCH", "/api/v1/maintenance/damage-reports/{{danoId}}",
+                     {"status": "descartado", "note": "No aplica"}, 403),
+            peticion("Estudiante no ve el historial → 403", "GET", "/api/v1/reports/equipment/{{equipoId}}/history", None, 403),
+            login(*DOCENTE, "Iniciar sesión (docente)"),
+            peticion("Docente reporta un daño", "POST", "/api/v1/maintenance/damage-reports",
+                     {"equipmentId": "{{equipoId}}", "severity": "leve", "description": "Le falta una tecla de función"}, 201,
+                     "pm.collectionVariables.set('danoDocenteId', pm.response.json().report.id);"),
+            login(*ADMIN, "Iniciar sesión (jefe de laboratorio)"),
+            peticion("Reportes pendientes", "GET", "/api/v1/maintenance/damage-reports?status=pendiente", None, 200,
+                     "pm.test('Están los dos reportes', () => pm.expect(pm.response.json().reports.length).to.be.at.least(2));"),
+            peticion("Pasar a mantenimiento sin enviar el equipo → 409", "PATCH", "/api/v1/maintenance/damage-reports/{{danoId}}",
+                     {"status": "en_mantenimiento"}, 409),
+            peticion("Descartar sin motivo → 422", "PATCH", "/api/v1/maintenance/damage-reports/{{danoDocenteId}}", {"status": "descartado"}, 422),
+            peticion("Descartar el reporte del docente", "PATCH", "/api/v1/maintenance/damage-reports/{{danoDocenteId}}",
+                     {"status": "descartado", "note": "Se revisó y la tecla funciona"}, 200),
+            peticion("Enviar a mantenimiento por el reporte", "POST", "/api/v1/equipment/actions",
+                     {"action": "mantenimiento", "equipmentIds": ["{{equipoId}}"], "reason": "Reporte de daño: la pantalla parpadea"}, 201,
+                     "pm.collectionVariables.set('movimientoId', pm.response.json().movement.id);"),
+            peticion("Enlazar el reporte con la acción", "PATCH", "/api/v1/maintenance/damage-reports/{{danoId}}",
+                     {"status": "en_mantenimiento", "movementId": "{{movimientoId}}"}, 200),
+            peticion("Unidades en revisión (último préstamo)", "GET", "/api/v1/maintenance", None, 200,
+                     "const e = pm.response.json().equipment.find(x => x.id == pm.collectionVariables.get('equipoId'));\n"
+                     "pm.collectionVariables.set('loanId', e.loanId);"),
+            peticion("Registrar la revisión", "POST", "/api/v1/maintenance/reviews",
+                     {"equipmentId": "{{equipoId}}", "loanId": "{{loanId}}", "comments": "Se cambió el cable de la pantalla", "photo": "{{fotoBase64}}"}, 201),
+            peticion("El reporte quedó resuelto", "GET", "/api/v1/maintenance/damage-reports", None, 200,
+                     "const r = pm.response.json().reports.find(x => x.id == pm.collectionVariables.get('danoId'));\n"
+                     "pm.test('Resuelto por la revisión', () => { pm.expect(r.status).to.eql('resuelto'); pm.expect(r.reviewId).to.be.a('number'); });"),
+            peticion("Historial completo del equipo", "GET", "/api/v1/reports/equipment/{{equipoId}}/history", None, 200,
+                     "const h = pm.response.json();\n"
+                     "const tipos = h.events.map(e => e.kind);\n"
+                     "pm.test('Une todos los servicios', () => ['ingreso', 'prestamo', 'devolucion', 'revision', 'dano', 'mantenimiento'].forEach(k => pm.expect(tipos).to.include(k)));\n"
+                     "pm.test('El préstamo trae su solicitud firmada', () => pm.expect(h.events.find(e => e.kind === 'prestamo').document.folio).to.match(/^SAP-/));\n"
+                     "pm.test('Dos reportes de daño', () => pm.expect(h.summary.damageReports).to.eql(2));"),
+            peticion("Historial de equipo inexistente → 404", "GET", "/api/v1/reports/equipment/999999/history", None, 404),
+        ]},
+        {"name": "10. Acciones en lote y actas (Catálogo + Documentos)", "item": [
+            peticion("Cambiar docente responsable", "POST", "/api/v1/equipment/actions",
+                     {"action": "responsable", "equipmentIds": ["{{equipoId}}"], "responsibleId": "{{docenteId}}",
+                      "reason": "Cambio de docente de la asignatura"}, 201,
+                     "const m = pm.response.json().movement;\n"
+                     "pm.collectionVariables.set('movimientoId', m.id);\n"
+                     "pm.test('Guarda el antes y el después', () => pm.expect(m.items[0].after.responsible.id).to.eql(Number(pm.collectionVariables.get('docenteId'))));"),
+            peticion("Generar acta del cambio", "POST", "/api/v1/documents", {"movementId": "{{movimientoId}}"}, 201,
+                     "const d = pm.response.json().document;\n"
+                     "pm.test('Folio de acta de responsable', () => pm.expect(d.folio).to.match(/^ACR-\\d{4}-\\d{5}$/));\n"
+                     "pm.test('Firma quien la hizo y aprueba el jefe', () => pm.expect(d.spaces.map(s => s.name)).to.eql(['elaborado', 'aprobado']));"),
+            peticion("Repetir el acta → 409", "POST", "/api/v1/documents", {"movementId": "{{movimientoId}}"}, 409),
+            peticion("Enviar a mantenimiento", "POST", "/api/v1/equipment/actions",
+                     {"action": "mantenimiento", "equipmentIds": ["{{equipoId}}"], "reason": "Revisión preventiva del semestre"}, 201,
+                     "pm.collectionVariables.set('movimientoId', pm.response.json().movement.id);"),
+            peticion("Enviarlo otra vez → 409", "POST", "/api/v1/equipment/actions",
+                     {"action": "mantenimiento", "equipmentIds": ["{{equipoId}}"], "reason": "Revisión preventiva del semestre"}, 409),
+            peticion("Sin motivo → 422", "POST", "/api/v1/equipment/actions",
+                     {"action": "baja", "equipmentIds": ["{{equipoId}}"], "reason": ""}, 422),
+            peticion("Acciones sin acta", "GET", "/api/v1/documents/movements", None, 200,
+                     "pm.test('Aparece el envío a mantenimiento', () => pm.expect(pm.response.json().movements.map(m => m.id)).to.include(Number(pm.collectionVariables.get('movimientoId'))));"),
+            peticion("Historial de acciones del equipo", "GET", "/api/v1/equipment/{{equipoId}}/movements", None, 200,
+                     "pm.test('Tres acciones registradas', () => pm.expect(pm.response.json().movements).to.have.length(3));"),
+            peticion("Dar de baja", "POST", "/api/v1/equipment/actions",
+                     {"action": "baja", "equipmentIds": ["{{equipoId}}"], "reason": "Equipo de prueba de Postman"}, 201,
+                     "pm.collectionVariables.set('movimientoId', pm.response.json().movement.id);"),
+            peticion("Generar informe de baja", "POST", "/api/v1/documents", {"movementId": "{{movimientoId}}"}, 201,
+                     "pm.test('Folio de informe de baja', () => pm.expect(pm.response.json().document.folio).to.match(/^IBJ-/));"),
+            peticion("Acción sobre un equipo dado de baja → 409", "POST", "/api/v1/equipment/actions",
+                     {"action": "responsable", "equipmentIds": ["{{equipoId}}"], "responsibleId": "{{docenteId}}", "reason": "No debería aplicarse"}, 409),
+        ]},
+        {"name": "11. Limpieza", "item": [
             peticion("Cerrar sesión", "DELETE", "/api/v1/auth/session", None, 200),
         ]},
     ],
@@ -248,7 +377,7 @@ coleccion = {
 
 texto = json.dumps(coleccion, indent=2, ensure_ascii=False)
 # Los ids numéricos se envían como número, no como texto.
-for variable in ("equipoId", "reservaId", "loanId", "docenteId", "documentoId"):
+for variable in ("equipoId", "reservaId", "loanId", "docenteId", "documentoId", "movimientoId", "danoId", "danoDocenteId", "equipoAntiguoId"):
     texto = texto.replace(f'\\"{{{{{variable}}}}}\\"', f"{{{{{variable}}}}}")
 SALIDA.write_text(texto + "\n")
 total = sum(len(carpeta["item"]) for carpeta in coleccion["item"])

@@ -24,9 +24,19 @@ const equipoSchema = new Schema(
     description: { type: String, required: true },
     // Fecha en que la unidad ingresó a la universidad: desde ahí se cuentan sus horas de uso y su vida útil.
     entryDate: { type: Date },
+    // Docente a cargo de la unidad (se guarda id y nombre de Identidad).
+    responsible: { type: new Schema({ id: Number, name: String }, { _id: false }), default: null },
+    // Puesto en un laboratorio: fila y columna de la cuadrícula.
+    labId: { type: Number, default: null },
+    seat: { type: new Schema({ row: Number, column: Number }, { _id: false }), default: null },
     createdAt: { type: Date, default: () => new Date() },
   },
   { collection: 'equipment', versionKey: false }
+)
+// Un puesto solo puede tener un equipo.
+equipoSchema.index(
+  { 'labId': 1, 'seat.row': 1, 'seat.column': 1 },
+  { unique: true, partialFilterExpression: { labId: { $type: 'number' } } }
 )
 
 export interface EquipoDoc {
@@ -38,6 +48,9 @@ export interface EquipoDoc {
   location: string
   description: string
   entryDate?: Date | null
+  responsible?: { id: number; name: string } | null
+  labId?: number | null
+  seat?: { row: number; column: number } | null
   createdAt?: Date
 }
 
@@ -56,4 +69,7 @@ export const publico = (e: EquipoDoc) => ({
   description: e.description,
   // Equipos registrados antes de este campo: se toma la fecha en que se registraron.
   entryDate: fechaIso(e.entryDate ?? e.createdAt),
+  responsible: e.responsible?.id ? { id: e.responsible.id, name: e.responsible.name } : null,
+  labId: e.labId ?? null,
+  seat: e.seat?.row ? { row: e.seat.row, column: e.seat.column } : null,
 })

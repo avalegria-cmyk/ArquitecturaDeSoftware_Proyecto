@@ -48,7 +48,7 @@ spring:
             - id: catalogo
               uri: ${CATALOGO_URL:http://catalogo:3002}
               predicates:
-                - Path=/api/v1/equipment,/api/v1/equipment/**,/api/v1/equipment-images/**
+                - Path=/api/v1/equipment,/api/v1/equipment/**,/api/v1/equipment-images/**,/api/v1/labs,/api/v1/labs/**
               filters:
                 # Primero el Circuit Breaker (externo) y dentro los reintentos: así no se
                 # reintenta sobre la respuesta de respaldo que ya se envió al navegador.

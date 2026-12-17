@@ -53,6 +53,7 @@ paths:
               properties:
                 file: { type: string, format: binary, description: Archivo .p12 o .pfx (máximo 64 KB) }
                 password: { type: string, format: password }
+                visible: { type: boolean, default: true, description: Mostrar el sello de la firma en el recuadro }
       responses:
         '200':
           description: Firma cargada
@@ -89,17 +90,28 @@ paths:
         '403': { $ref: '#/components/responses/Prohibido' }
     post:
       tags: [Documentos]
-      summary: Generar la solicitud aprobada de préstamo (solo técnico de laboratorio)
+      summary: Generar un documento firmable
+      description: |
+        - Con `reservationId`: solicitud aprobada de préstamo (solo el técnico de laboratorio).
+        - Con `movementId`: acta de una acción en lote de Catálogo (mantenimiento, traslado, cambio de
+          responsable o baja). La genera quien hizo la acción; firma a la izquierda y el jefe de laboratorio aprueba.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [reservationId]
-              properties:
-                reservationId: { type: integer, minimum: 1 }
-            example: { reservationId: 12 }
+              oneOf:
+                - type: object
+                  required: [reservationId]
+                  properties:
+                    reservationId: { type: integer, minimum: 1 }
+                - type: object
+                  required: [movementId]
+                  properties:
+                    movementId: { type: integer, minimum: 1 }
+            examples:
+              solicitud: { value: { reservationId: 12 } }
+              acta: { value: { movementId: 4 } }
       responses:
         '201':
           description: Documento generado con sus espacios de firma vacíos
@@ -114,6 +126,32 @@ paths:
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { $ref: '#/components/responses/Conflicto' }
         '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/documents/movements:
+    get:
+      tags: [Documentos]
+      summary: Acciones en lote del usuario que todavía no tienen acta
+      responses:
+        '200':
+          description: Acciones sin acta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  movements:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        action: { type: string, enum: [mantenimiento, traslado, responsable, baja] }
+                        reason: { type: string }
+                        at: { type: string, format: date-time }
+                        equipment: { type: string, description: Códigos separados por coma }
+                        count: { type: integer }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
         '503': { $ref: '#/components/responses/NoDisponible' }
   /api/v1/documents/requests:
     get:
@@ -179,8 +217,9 @@ paths:
       tags: [Documentos]
       summary: Firmar en un espacio del documento
       description: |
-        `elaborado` lo firma el técnico que generó el documento; `aprobado`, el jefe de laboratorio y solo
-        después del técnico. La contraseña se usa en memoria y nunca se guarda. Después de 5 contraseñas
+        `elaborado` lo firma quien generó el documento; `aprobado`, el jefe de laboratorio y solo
+        después. Con `visible: false` el PDF queda firmado (PAdES) y verificable, pero el recuadro no muestra
+        el sello con el QR. La contraseña se usa en memoria y nunca se guarda. Después de 5 contraseñas
         incorrectas en 10 minutos se bloquea la firma por 10 minutos (429).
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
@@ -287,15 +326,17 @@ components:
         signedBy: { type: [string, 'null'] }
         certificateHolder: { type: [string, 'null'] }
         signedAt: { type: [string, 'null'], format: date-time }
+        visible: { type: [boolean, 'null'], description: El sello se ve en el PDF (null si aún no se firma) }
         canSign: { type: boolean, description: El usuario actual puede firmar en este espacio ahora }
     Documento:
       type: object
       properties:
         id: { type: integer }
         folio: { type: string, example: SAP-2026-00001 }
-        type: { type: string, example: solicitud_prestamo }
+        type: { type: string, enum: [solicitud_prestamo, acta_mantenimiento, acta_traslado, acta_responsable, informe_baja] }
         title: { type: string }
-        reservationId: { type: integer }
+        reservationId: { type: [integer, 'null'], description: Solo en la solicitud de préstamo }
+        movementId: { type: [integer, 'null'], description: Solo en las actas }
         status: { type: string, enum: [pendiente, firmado] }
         sha256: { type: string }
         createdBy: { type: object, properties: { id: { type: integer }, name: { type: string } } }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Search,
   SlidersHorizontal,
@@ -12,9 +12,15 @@ import {
   Plus,
   Pencil,
   Ban,
+  History,
+  TriangleAlert,
 } from "lucide-react";
 import { Modal } from "../../components/Modal.jsx";
 import { EquipmentForm } from "./EquipmentForm.jsx";
+import { EquipmentHistory } from "./EquipmentHistory.jsx";
+import { DamageDialog } from "../maintenance/DamageDialog.jsx";
+import { MyDamageReports } from "../maintenance/DamageReports.jsx";
+import { useRealtimeRevision } from "../../components/RealtimeContext.jsx";
 import { canManage } from "../../../domain/roles.js";
 import { filterEquipment } from "../../../application/catalog.js";
 const labels = {
@@ -63,8 +69,15 @@ export function EquipmentCard({ item, onSelect }) {
     </button>
   );
 }
-export function EquipmentDetail({ item, onClose }) {
+export function EquipmentDetail({ item, onClose, api, user }) {
+  const [panel, setPanel] = useState(null);
+  const [sent, setSent] = useState(null);
+  useEffect(() => {
+    setPanel(null);
+    setSent(null);
+  }, [item?.id]);
   if (!item) return null;
+  const manager = user && canManage(user.role);
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <section
@@ -74,7 +87,7 @@ export function EquipmentDetail({ item, onClose }) {
         aria-labelledby="detail-title"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
-          if (e.key === "Escape") onClose();
+          if (e.key === "Escape" && !panel) onClose();
         }}
       >
         <button
@@ -108,6 +121,8 @@ export function EquipmentDetail({ item, onClose }) {
           <dd>{item.category}</dd>
           <dt>Ubicación</dt>
           <dd>{item.location}</dd>
+          <dt>Responsable</dt>
+          <dd>{item.responsible?.name || "Sin asignar"}</dd>
           {item.entryDate && (
             <>
               <dt>Fecha de ingreso</dt>
@@ -124,9 +139,44 @@ export function EquipmentDetail({ item, onClose }) {
             ? "Esta unidad está deshabilitada. No admite reservas ni inicio de uso; su historial se conserva."
             : "Para solicitar este equipo, entra en Reservas y selecciona Realizar nueva reserva. La disponibilidad se verifica para las fechas elegidas."}
         </div>
-        <button className="primary" onClick={onClose}>
-          Volver al catálogo
-        </button>
+        {sent && (
+          <div className="notice" role="status">
+            Reporte de daño enviado. El técnico de laboratorio lo revisará.
+          </div>
+        )}
+        <div className="detail-actions">
+          {api && item.status !== "deshabilitado" && (
+            <button className="secondary" onClick={() => setPanel("dano")}>
+              <TriangleAlert size={16} /> Reportar daño
+            </button>
+          )}
+          {api && manager && (
+            <button className="secondary" onClick={() => setPanel("historial")}>
+              <History size={16} /> Ver historial
+            </button>
+          )}
+          <button className="primary" onClick={onClose}>
+            Volver al catálogo
+          </button>
+        </div>
+        {panel === "dano" && (
+          <DamageDialog
+            api={api}
+            item={item}
+            onClose={() => setPanel(null)}
+            onSent={(report) => {
+              setPanel(null);
+              setSent(report);
+            }}
+          />
+        )}
+        {panel === "historial" && (
+          <EquipmentHistory
+            api={api}
+            item={item}
+            onClose={() => setPanel(null)}
+          />
+        )}
       </section>
     </div>
   );
@@ -141,6 +191,20 @@ export function Catalog({ items, onSelect, api, user, onCreated }) {
   const [search, setSearch] = useState(""),
     [category, setCategory] = useState(""),
     [status, setStatus] = useState("");
+  const revision = useRealtimeRevision();
+  const [myReports, setMyReports] = useState([]);
+  const manager = canManage(user.role);
+  useEffect(() => {
+    if (manager) return;
+    let active = true;
+    api
+      .damageReports()
+      .then((r) => active && setMyReports(r.reports))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [api, manager, revision]);
   const filtered = useMemo(
     () => filterEquipment(items, search, category, status),
     [items, search, category, status],
@@ -345,6 +409,7 @@ export function Catalog({ items, onSelect, api, user, onCreated }) {
           </button>
         </div>
       )}
+      {!manager && <MyDamageReports reports={myReports} />}
     </>
   );
 }

@@ -25,6 +25,15 @@ RESERVA = {
                  {"key": "encargado_laboratorio", "state": "completado", "actor": "Tecnico Demo", "at": "2026-12-17T13:00:00Z", "note": "Revisado"}],
 }
 
+SITUACION = {"status": "disponible", "location": "Laboratorio 1", "labId": 1, "seat": "A1", "responsible": {"id": 9, "name": "Kevin Chuquitarco"}}
+# Misma forma que GET /internal/movements/:id de Catálogo.
+MOVIMIENTO = {
+    "id": 4, "action": "traslado", "reason": "Reorganización del bloque B", "at": "2026-12-17T15:00:00Z",
+    "actor": {"id": 1, "name": "Jefe Demo", "role": "administrador"}, "lab": {"id": 6, "name": "Laboratorio 6"}, "responsible": None,
+    "items": [{"id": 1, "code": "LAP-001", "name": "Laptop", "category": "Laptops", "before": SITUACION,
+               "after": dict(SITUACION, location="Laboratorio 6", labId=6, seat="B2")}],
+}
+
 
 @pytest.fixture(scope="module")
 def ca():
@@ -45,6 +54,15 @@ def cliente(monkeypatch):
 
     monkeypatch.setattr(clientes, "reserva", reserva)
     monkeypatch.setattr(clientes, "reservas_aceptadas", aceptadas)
+
+    async def movimiento(movimiento_id):
+        return dict(MOVIMIENTO, id=movimiento_id) if movimiento_id < 100 else None
+
+    async def movimientos(actor_id):
+        return [MOVIMIENTO, dict(MOVIMIENTO, id=5, action="baja")] if actor_id == 1 else []
+
+    monkeypatch.setattr(clientes, "movimiento", movimiento)
+    monkeypatch.setattr(clientes, "movimientos", movimientos)
     with TestClient(app) as c:
         yield c
 
@@ -143,3 +161,79 @@ def test_pdf_muestra_la_aprobacion_de_cada_etapa():
         assert esperado in texto
     assert b"Pendiente" not in texto
     assert [e.nombre for e in espacios] == ["elaborado", "aprobado"]
+
+
+def test_acta_de_traslado_la_genera_quien_hizo_la_accion_y_la_aprueba_el_jefe(cliente, ca):
+    assert cliente.post("/api/v1/documents", headers=TECNICO, json={"movementId": 4}).status_code == 403
+    assert cliente.post("/api/v1/documents", headers=JEFE, json={"movementId": 999}).status_code == 404
+    pendientes = cliente.get("/api/v1/documents/movements", headers=JEFE).json()["movements"]
+    assert [m["id"] for m in pendientes] == [4, 5]
+
+    r = cliente.post("/api/v1/documents", headers=JEFE, json={"movementId": 4})
+    assert r.status_code == 201
+    doc = r.json()["document"]
+    assert doc["folio"].startswith("ATR-") and doc["movementId"] == 4 and doc["reservationId"] is None
+    assert doc["spaces"][0]["label"] == "Elaborado por: Jefe de laboratorio"
+    assert cliente.post("/api/v1/documents", headers=JEFE, json={"movementId": 4}).status_code == 409
+    assert [m["id"] for m in cliente.get("/api/v1/documents/movements", headers=JEFE).json()["movements"]] == [5]
+
+    # El jefe firma los dos espacios: hizo la acción y además la aprueba.
+    cargar(cliente, JEFE, g.p12("JEFE DEMO", "1700000002", *ca))
+    url = f"/api/v1/documents/{doc['id']}/signatures"
+    assert cliente.post(url, headers=JEFE, json={"space": "elaborado", "password": CLAVE}).status_code == 200
+    r = cliente.post(url, headers=JEFE, json={"space": "aprobado", "password": CLAVE})
+    assert r.json()["document"]["status"] == "firmado"
+    assert "Acción registrada" in cliente.get(f"/api/v1/verification/{doc['folio']}").text
+
+
+def test_pdf_del_acta_lista_equipos_con_ubicacion_y_responsable():
+    from io import BytesIO
+
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    from services import pdf
+
+    contenido, espacios = pdf.acta(MOVIMIENTO, "ATR-2026-00001", "http://localhost/v", datetime.now(timezone.utc), "encargado")
+    lector = PdfFileReader(BytesIO(contenido))
+    texto = lector.root["/Pages"]["/Kids"][0]["/Contents"].data
+    for esperado in (b"ACTA DE TRASLADO", b"LAP-001", b"Kevin Chuquitarco", b"A1", b"Laboratorio 6", b"B2", b"Reorganizaci", b"cnico de laboratorio"):
+        assert esperado in texto, esperado
+    assert [e.nombre for e in espacios] == ["elaborado", "aprobado"]
+
+
+def _apariencia(pdf: bytes, campo: str) -> bytes:
+    """Contenido dibujado en el recuadro de un campo de firma."""
+    from io import BytesIO
+
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    lector = PdfFileReader(BytesIO(pdf))
+    campo_pdf = next(f.get_object() for f in lector.root["/AcroForm"]["/Fields"] if f.get_object()["/T"] == campo)
+    normal = campo_pdf["/AP"]["/N"].get_object()
+
+    def contenido(x):
+        datos = x.data
+        for recurso in x.get("/Resources", {}).get("/XObject", {}).values():
+            datos += contenido(recurso.get_object())
+        return datos
+
+    return contenido(normal)
+
+
+def test_firma_oculta_queda_firmada_y_verificable_sin_sello(cliente, ca):
+    cargar(cliente, TECNICO, g.p12("TECNICO DEMO", "1700000001", *ca))
+    cargar(cliente, JEFE, g.p12("JEFE DEMO", "1700000002", *ca))
+    doc = cliente.post("/api/v1/documents", headers=TECNICO, json={"reservationId": 7}).json()["document"]
+    url = f"/api/v1/documents/{doc['id']}/signatures"
+    assert cliente.post(url, headers=TECNICO, json={"space": "elaborado", "password": CLAVE, "visible": "no"}).status_code == 422
+    r = cliente.post(url, headers=TECNICO, json={"space": "elaborado", "password": CLAVE, "visible": False})
+    assert r.status_code == 200 and r.json()["document"]["spaces"][0]["visible"] is False
+    r = cliente.post(url, headers=JEFE, json={"space": "aprobado", "password": CLAVE})
+    assert r.json()["document"]["spaces"][1]["visible"] is True and r.json()["document"]["status"] == "firmado"
+
+    pdf = cliente.get(f"/api/v1/documents/{doc['id']}/pdf", headers=JEFE).content
+    oculto, visible = _apariencia(pdf, "elaborado"), _apariencia(pdf, "aprobado")
+    # El sello visible dibuja el QR (muchos rectángulos) y el texto; el oculto, nada de eso.
+    assert visible.count(b" re") > 50 and oculto.count(b" re") < 5 and b"Tj" not in oculto.replace(b"( ) Tj", b"")
+    verif = cliente.get(f"/api/v1/verification/{doc['folio']}?format=json").json()
+    assert all(s["intact"] for s in verif["signatures"])
