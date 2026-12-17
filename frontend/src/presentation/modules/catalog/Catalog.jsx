@@ -108,6 +108,8 @@ export function EquipmentDetail({ item, onClose }) {
           <dd>{item.category}</dd>
           <dt>Ubicación</dt>
           <dd>{item.location}</dd>
+          <dt>Responsable</dt>
+          <dd>{item.responsible?.name || "Sin asignar"}</dd>
           {item.entryDate && (
             <>
               <dt>Fecha de ingreso</dt>

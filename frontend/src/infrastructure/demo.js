@@ -86,6 +86,18 @@ const soloSistema = async () => {
 };
 export const demoApi = {
   usage: async () => ({ equipment: [], rules: {} }),
+  equipmentTeachers: async () => ({
+    teachers: users
+      .filter((u) => u.role === "docente")
+      .map(({ id, name }) => ({ id, name })),
+  }),
+  labs: async () => ({ labs: [] }),
+  lab: soloSistema,
+  createLab: soloSistema,
+  updateLab: soloSistema,
+  deleteLab: soloSistema,
+  placeEquipment: soloSistema,
+  unplaceEquipment: soloSistema,
   mySignature: async () => ({ signature: null }),
   uploadSignature: soloSistema,
   deleteSignature: soloSistema,

@@ -9,6 +9,7 @@ export const canManage = (role) =>
 export const modulesFor = (role) => [
   "inicio",
   "equipos",
+  "laboratorios",
   "reservas",
   ...(["docente", "administrador", "encargado"].includes(role)
     ? ["aprobaciones"]

@@ -86,6 +86,21 @@ async function binary(path) {
 export const api = {
   subscribeChanges,
   usage: () => request("/reports/usage"),
+  equipmentTeachers: () => request("/equipment/teachers"),
+  labs: () => request("/labs"),
+  lab: (id) => request(`/labs/${id}`),
+  createLab: (lab) =>
+    request("/labs", { method: "POST", body: JSON.stringify(lab) }),
+  updateLab: ({ id, ...lab }) =>
+    request(`/labs/${id}`, { method: "PUT", body: JSON.stringify(lab) }),
+  deleteLab: (id) => request(`/labs/${id}`, { method: "DELETE" }),
+  placeEquipment: (labId, seat) =>
+    request(`/labs/${labId}/seats`, {
+      method: "PUT",
+      body: JSON.stringify(seat),
+    }),
+  unplaceEquipment: (labId, equipmentId) =>
+    request(`/labs/${labId}/seats/${equipmentId}`, { method: "DELETE" }),
   mySignature: () => request("/signatures/me"),
   uploadSignature: (file, password) => {
     const form = new FormData();
