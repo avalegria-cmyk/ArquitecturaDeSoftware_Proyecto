@@ -2739,3 +2739,152 @@ button.seat-empty:focus-visible {
   align-items: center;
   gap: 12px;
 }
+
+/* Reportes de daño e historial del equipo */
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+.detail-actions .secondary,
+.damage-photo .secondary,
+.damage-actions .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.damage-photo {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.damage-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.damage-actions .primary {
+  padding: 9px 14px;
+  gap: 8px;
+}
+.damage-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.damage-reports {
+  margin-bottom: 22px;
+}
+.severity {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.severity-leve {
+  background: var(--success-soft);
+  color: var(--green);
+}
+.severity-moderado {
+  background: var(--warning-soft);
+  color: #8a5a12;
+}
+.severity-grave {
+  background: var(--error-soft);
+  color: var(--error);
+}
+.damage-pendiente {
+  background: var(--warning-soft);
+  color: #8a5a12;
+}
+.damage-en_mantenimiento {
+  background: #e8f0fb;
+  color: #2c4f86;
+}
+.damage-resuelto {
+  background: var(--success-soft);
+  color: var(--green);
+}
+.damage-descartado {
+  background: var(--surface-soft);
+  color: var(--muted);
+}
+.history-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: var(--surface-soft);
+  font-size: 13px;
+}
+.history-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.history-event {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 12px;
+  padding: 12px 4px 14px;
+  border-bottom: 1px solid var(--line-soft, var(--line));
+}
+.history-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--surface-soft);
+  color: var(--green);
+}
+.history-dano .history-icon,
+.history-baja .history-icon {
+  background: var(--error-soft);
+  color: var(--error);
+}
+.history-mantenimiento .history-icon,
+.history-revision .history-icon {
+  background: var(--warning-soft);
+  color: #8a5a12;
+}
+.history-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+.history-head time,
+.history-actor {
+  font-size: 12px;
+  color: var(--muted);
+}
+.history-event p {
+  margin: 4px 0 6px;
+  font-size: 13px;
+}
+.history-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 12px;
+}
+.history-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--green);
+  font-weight: 600;
+}

@@ -496,6 +496,8 @@ export function App({ api, demo }) {
             : null
         }
         onClose={() => setSelected(null)}
+        api={api}
+        user={user}
       />
     </div>
   );

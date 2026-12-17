@@ -192,6 +192,21 @@ export const api = {
     }),
   maintenanceReviews: () => request("/maintenance/reviews"),
   maintenance: () => request("/maintenance"),
+  reportDamage: (report) =>
+    request("/maintenance/damage-reports", {
+      method: "POST",
+      body: JSON.stringify(report),
+    }),
+  damageReports: (status) =>
+    request(
+      `/maintenance/damage-reports${status ? `?status=${encodeURIComponent(status)}` : ""}`,
+    ),
+  attendDamage: (id, data) =>
+    request(`/maintenance/damage-reports/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  equipmentHistory: (id) => request(`/reports/equipment/${id}/history`),
   loans: () => request("/loans"),
   recordLoan: (phase, { reservationId, ...payload }) =>
     phase === "inicio"
