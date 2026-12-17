@@ -103,6 +103,7 @@ export const demoApi = {
   damageReports: async () => ({ reports: [] }),
   attendDamage: soloSistema,
   equipmentHistory: soloSistema,
+  stats: soloSistema,
   equipmentMovements: async () => ({ movements: [] }),
   mySignature: async () => ({ signature: null }),
   uploadSignature: soloSistema,

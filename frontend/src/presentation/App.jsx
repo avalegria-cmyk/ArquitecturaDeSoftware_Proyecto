@@ -393,6 +393,7 @@ export function App({ api, demo }) {
               <>
                 {safePage === "inicio" && (
                   <Dashboard
+                    api={api}
                     user={user}
                     items={items}
                     onNavigate={navigate}

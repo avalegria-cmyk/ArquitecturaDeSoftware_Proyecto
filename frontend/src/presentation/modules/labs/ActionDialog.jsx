@@ -56,7 +56,7 @@ export function ActionDialog({ api, action, lab, equipment, onClose, onDone }) {
     };
   }, [api, action]);
 
-  const destinations = labs.filter((l) => l.id !== lab.id);
+  const destinations = labs.filter((l) => l.id !== lab?.id);
 
   async function submit(event) {
     event.preventDefault();
@@ -104,7 +104,8 @@ export function ActionDialog({ api, action, lab, equipment, onClose, onDone }) {
             <ul>
               {equipment.map((e) => (
                 <li key={e.id}>
-                  <b>{e.code}</b> · {e.name} · puesto {e.seatName} ·{" "}
+                  <b>{e.code}</b> · {e.name} ·{" "}
+                  {e.seatName ? `puesto ${e.seatName}` : e.location} ·{" "}
                   {e.responsible?.name || "Sin responsable"}
                 </li>
               ))}

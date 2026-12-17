@@ -207,6 +207,14 @@ export const api = {
       body: JSON.stringify(data),
     }),
   equipmentHistory: (id) => request(`/reports/equipment/${id}/history`),
+  stats: ({ equipmentIds = [], labId = null } = {}) => {
+    const query = labId
+      ? `?labId=${labId}`
+      : equipmentIds.length
+        ? `?equipmentIds=${equipmentIds.join(",")}`
+        : "";
+    return request(`/reports/stats${query}`);
+  },
   loans: () => request("/loans"),
   recordLoan: (phase, { reservationId, ...payload }) =>
     phase === "inicio"

@@ -2928,3 +2928,237 @@ button.seat-empty:focus-visible {
   font-weight: 400;
   color: var(--muted);
 }
+
+/* Inicio: aviso de vida útil y estadísticas */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.lifespan-alert {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 22px;
+  padding: 20px 22px;
+  border: 1px solid #eab8ae;
+  border-left: 5px solid var(--error);
+  border-radius: 12px;
+  background: white;
+}
+.lifespan-head {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+.lifespan-head h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+}
+.lifespan-head p {
+  margin: 0;
+  color: var(--muted);
+}
+.lifespan-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: var(--error-soft);
+  color: var(--error);
+}
+.lifespan-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.lifespan-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.stats-panel {
+  display: grid;
+  gap: 16px;
+  margin-top: 26px;
+}
+.stats-panel h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.stats-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.stats-filters select {
+  min-width: 260px;
+}
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: white;
+}
+.segmented button {
+  padding: 8px 14px;
+  font-size: 13px;
+  border: 0;
+  background: white;
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.segmented button + button {
+  border-left: 1px solid var(--line);
+}
+.segmented button.is-active {
+  background: var(--green);
+  color: white;
+}
+.stats-picker {
+  display: grid;
+  gap: 8px;
+}
+.stats-picker-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 4px 14px;
+  max-height: 170px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+  font-size: 13px;
+}
+.stats-picker-list label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.stats-body {
+  display: grid;
+  gap: 16px;
+  transition: opacity 0.15s;
+}
+.stats-body.is-loading {
+  opacity: 0.55;
+}
+.stats-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+.kpi {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.kpi strong {
+  font-size: 20px;
+}
+.kpi span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.stats-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.month-chart,
+.stats-breakdown {
+  margin: 0;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.month-chart figcaption,
+.stats-breakdown h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.month-bars {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 14px;
+  height: 180px;
+  align-items: end;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0;
+}
+.month-bar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  height: 100%;
+  outline: none;
+}
+.month-fill {
+  width: min(100%, 36px);
+  min-height: 2px;
+  background: var(--green);
+  border-radius: 4px 4px 0 0;
+}
+.month-bar:hover .month-fill,
+.month-bar:focus-visible .month-fill {
+  background: var(--green-hover, #1a4a3d);
+}
+.month-value {
+  font-size: 12px;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.month-label {
+  position: absolute;
+  bottom: -22px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.month-table {
+  margin-top: 30px;
+  font-size: 12px;
+}
+.month-table summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 600;
+}
+.stats-breakdown ul {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.stats-breakdown li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.stats-breakdown li b {
+  margin-left: auto;
+}
