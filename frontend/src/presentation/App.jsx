@@ -437,7 +437,9 @@ export function App({ api, demo }) {
                 )}
                 {safePage === "mantenimiento" && <Maintenance api={api} />}
                 {safePage === "reportes" && <Reports api={api} />}
-                {safePage === "laboratorios" && <Labs api={api} user={user} />}
+                {safePage === "laboratorios" && (
+                  <Labs api={api} user={user} onNavigate={navigate} />
+                )}
                 {safePage === "documentos" && (
                   <Suspense
                     fallback={<p className="form-hint">Cargando documentos…</p>}

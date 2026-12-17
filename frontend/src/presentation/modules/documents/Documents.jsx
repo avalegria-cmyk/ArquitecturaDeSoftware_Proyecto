@@ -223,11 +223,19 @@ function DocumentView({ api, document: initial, onBack, onChanged }) {
   );
 }
 
+const actionNames = {
+  mantenimiento: "Envío a mantenimiento",
+  traslado: "Traslado",
+  responsable: "Cambio de responsable",
+  baja: "Baja",
+};
+
 /** Documentos: el técnico genera la solicitud aprobada y ambos firman en su espacio. */
 export function Documents({ api, user }) {
   const revision = useRealtimeRevision();
   const [documents, setDocuments] = useState(null);
   const [requests, setRequests] = useState([]);
+  const [movements, setMovements] = useState([]);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
@@ -238,11 +246,13 @@ export function Documents({ api, user }) {
     Promise.all([
       api.documents(),
       technician ? api.documentRequests() : { requests: [] },
+      api.documentMovements(),
     ])
-      .then(([d, r]) => {
+      .then(([d, r, m]) => {
         if (!active) return;
         setDocuments(d.documents);
         setRequests(r.requests);
+        setMovements(m.movements);
         setError("");
       })
       .catch((e) => active && setError(e.message));
@@ -258,6 +268,21 @@ export function Documents({ api, user }) {
       const result = await api.createDocument(reservationId);
       setDocuments((list) => [result.document, ...(list || [])]);
       setRequests((list) => list.filter((r) => r.id !== reservationId));
+      setOpen(result.document);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function generateActa(movementId) {
+    setBusy(`m${movementId}`);
+    setError("");
+    try {
+      const result = await api.createActa(movementId);
+      setDocuments((list) => [result.document, ...(list || [])]);
+      setMovements((list) => list.filter((m) => m.id !== movementId));
       setOpen(result.document);
     } catch (e) {
       setError(e.message);
@@ -283,7 +308,10 @@ export function Documents({ api, user }) {
       <div className="page-heading">
         <div>
           <h1>Documentos</h1>
-          <p>Solicitudes aprobadas de préstamo con firma electrónica.</p>
+          <p>
+            Solicitudes aprobadas de préstamo y actas de equipos con firma
+            electrónica.
+          </p>
         </div>
       </div>
       {error && (
@@ -333,6 +361,48 @@ export function Documents({ api, user }) {
           </div>
         </section>
       )}
+      {movements.length > 0 && (
+        <section className="document-requests">
+          <h2>Acciones sin acta</h2>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Acción</th>
+                  <th>Equipos</th>
+                  <th>Motivo</th>
+                  <th>Fecha</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {movements.map((m) => (
+                  <tr key={m.id}>
+                    <td>{actionNames[m.action]}</td>
+                    <td>{m.equipment}</td>
+                    <td>{m.reason}</td>
+                    <td>{formatCampusDate(m.at)}</td>
+                    <td>
+                      <button
+                        className="primary"
+                        onClick={() => generateActa(m.id)}
+                        disabled={busy !== null}
+                      >
+                        {busy === `m${m.id}` ? (
+                          <LoaderCircle className="spin" size={18} />
+                        ) : (
+                          <FilePlus2 size={18} />
+                        )}
+                        Generar acta
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       {documents === null && !error && (
         <p className="form-hint">Cargando documentos…</p>
       )}
@@ -352,7 +422,7 @@ export function Documents({ api, user }) {
             <thead>
               <tr>
                 <th>Folio</th>
-                <th>Solicitud</th>
+                <th>Documento</th>
                 <th>Elaborado por</th>
                 <th>Fecha</th>
                 <th>Estado</th>
@@ -365,7 +435,11 @@ export function Documents({ api, user }) {
                   <td>
                     <strong>{d.folio}</strong>
                   </td>
-                  <td>#{d.reservationId}</td>
+                  <td>
+                    {d.reservationId
+                      ? `Solicitud de préstamo #${d.reservationId}`
+                      : d.title}
+                  </td>
                   <td>{d.createdBy.name}</td>
                   <td>{new Date(d.createdAt).toLocaleDateString("es-EC")}</td>
                   <td>

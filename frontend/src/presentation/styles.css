@@ -2488,7 +2488,9 @@ th {
   border-radius: 12px;
   color: var(--ink);
   cursor: pointer;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
 }
 .lab-card:hover,
 .lab-card:focus-visible {
@@ -2696,4 +2698,44 @@ button.seat-empty:focus-visible {
 }
 .selection-actions .text-button {
   color: white;
+}
+
+/* Acciones en lote */
+.action-equipment {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: var(--surface-soft);
+  font-size: 13px;
+}
+.action-equipment ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  max-height: 160px;
+  overflow-y: auto;
+  display: grid;
+  gap: 4px;
+}
+.danger {
+  background: var(--error);
+  color: white;
+  border: 0;
+  border-radius: 8px;
+  padding: 13px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.selection-actions .danger-text {
+  color: var(--error);
+}
+.acta-notice {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
 }

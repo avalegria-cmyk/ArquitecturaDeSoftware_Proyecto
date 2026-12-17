@@ -1,17 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  ArrowRightLeft,
   Building2,
   LoaderCircle,
   Monitor,
   Pencil,
   Plus,
   Trash2,
+  UserRoundCog,
+  Wrench,
   X,
 } from "lucide-react";
 import { canManage } from "../../../domain/roles.js";
 import { useRealtimeRevision } from "../../components/RealtimeContext.jsx";
 import { Modal } from "../../components/Modal.jsx";
+import { ActionDialog, actions } from "./ActionDialog.jsx";
+
+const actionIcons = {
+  mantenimiento: Wrench,
+  traslado: ArrowRightLeft,
+  responsable: UserRoundCog,
+  baja: Trash2,
+};
 
 export const statusLabels = {
   disponible: "Disponible",
@@ -243,11 +254,13 @@ function PlaceDialog({ api, lab, seat, unassigned, onClose, onSaved }) {
   );
 }
 
-function LabDetail({ api, labId, user, onBack, onDeleted }) {
+function LabDetail({ api, labId, user, onBack, onDeleted, onNavigate }) {
   const revision = useRealtimeRevision();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [acta, setActa] = useState(null);
+  const [action, setAction] = useState(null);
   const [selected, setSelected] = useState([]);
   const [placing, setPlacing] = useState(null);
   const [editing, setEditing] = useState(false);
@@ -364,6 +377,23 @@ function LabDetail({ api, labId, user, onBack, onDeleted }) {
           {notice}
         </div>
       )}
+      {acta && (
+        <div className="notice acta-notice" role="status">
+          <span>
+            {acta.document
+              ? `Acta ${acta.document.folio} generada. Fírmala y pide al jefe de laboratorio que la apruebe.`
+              : `La acción se aplicó, pero el acta no se generó (${acta.actaError}). Puedes generarla en Documentos.`}
+          </span>
+          {onNavigate && (
+            <button
+              className="secondary"
+              onClick={() => onNavigate("documentos")}
+            >
+              Ir a Documentos
+            </button>
+          )}
+        </div>
+      )}
       <div className="seat-legend" aria-label="Colores por estado">
         {Object.entries(statusLabels)
           .filter(([s]) => s !== "deshabilitado")
@@ -468,6 +498,19 @@ function LabDetail({ api, labId, user, onBack, onDeleted }) {
             <span>{chosen.map((e) => e.code).join(", ")}</span>
           </div>
           <div className="selection-actions">
+            {Object.entries(actions).map(([key, info]) => {
+              const Icon = actionIcons[key];
+              return (
+                <button
+                  key={key}
+                  className={`secondary${key === "baja" ? " danger-text" : ""}`}
+                  onClick={() => setAction(key)}
+                  disabled={busy}
+                >
+                  <Icon size={17} /> {info.label}
+                </button>
+              );
+            })}
             <button
               className="secondary"
               onClick={removeSelected}
@@ -489,7 +532,9 @@ function LabDetail({ api, labId, user, onBack, onDeleted }) {
       {manager && (
         <p className="form-hint seat-help">
           Haz clic en los equipos para seleccionar uno o varios. Haz clic en un
-          puesto libre para colocar un equipo.
+          puesto libre para colocar un equipo. Con la selección puedes enviarlos
+          a mantenimiento, trasladarlos, cambiar su responsable o darlos de
+          baja; cada acción genera su acta.
         </p>
       )}
       {placing && (
@@ -502,6 +547,22 @@ function LabDetail({ api, labId, user, onBack, onDeleted }) {
           onSaved={() => {
             setPlacing(null);
             setNotice("");
+            setReload((n) => n + 1);
+          }}
+        />
+      )}
+      {action && (
+        <ActionDialog
+          api={api}
+          action={action}
+          lab={lab}
+          equipment={chosen}
+          onClose={() => setAction(null)}
+          onDone={(result) => {
+            setAction(null);
+            setNotice("");
+            setActa(result);
+            setSelected([]);
             setReload((n) => n + 1);
           }}
         />
@@ -522,7 +583,7 @@ function LabDetail({ api, labId, user, onBack, onDeleted }) {
 }
 
 /** Laboratorios: tarjetas por localidad y, al entrar, la vista tipo butacas de cine. */
-export function Labs({ api, user }) {
+export function Labs({ api, user, onNavigate }) {
   const revision = useRealtimeRevision();
   const [labs, setLabs] = useState(null);
   const [error, setError] = useState("");
@@ -548,6 +609,7 @@ export function Labs({ api, user }) {
         api={api}
         labId={open}
         user={user}
+        onNavigate={onNavigate}
         onBack={() => {
           setOpen(null);
           setReload((n) => n + 1);

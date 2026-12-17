@@ -101,6 +101,12 @@ export const api = {
     }),
   unplaceEquipment: (labId, equipmentId) =>
     request(`/labs/${labId}/seats/${equipmentId}`, { method: "DELETE" }),
+  equipmentAction: (action) =>
+    request("/equipment/actions", {
+      method: "POST",
+      body: JSON.stringify(action),
+    }),
+  equipmentMovements: (id) => request(`/equipment/${id}/movements`),
   mySignature: () => request("/signatures/me"),
   uploadSignature: (file, password) => {
     const form = new FormData();
@@ -115,6 +121,12 @@ export const api = {
     request("/documents", {
       method: "POST",
       body: JSON.stringify({ reservationId }),
+    }),
+  documentMovements: () => request("/documents/movements"),
+  createActa: (movementId) =>
+    request("/documents", {
+      method: "POST",
+      body: JSON.stringify({ movementId }),
     }),
   documentPdf: (id) => binary(`/documents/${id}/pdf`),
   signDocument: (id, space, password) =>
