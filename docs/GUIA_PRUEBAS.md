@@ -51,7 +51,7 @@ La primera construcción tarda varios minutos. Para comprobar que todo arrancó,
    Crea `firmas_prueba/tecnico.p12`, `jefe.p12` y `docente.p12`. La contraseña de las tres es `Prueba2026!`. Son de una CA de pruebas y no sirven fuera del proyecto; la carpeta no se sube a Git.
 2. En Postman, importa `docs/postman/UniEquipos-Microservicios.postman_collection.json`. En **Settings → General → Working directory** elige la carpeta `PROGRAMAu2` para que Postman encuentre los `.p12`.
 3. Abre la colección y elige **Run collection**. Ejecuta todas las carpetas en orden (0 a 9).
-4. Resultado esperado: 112 peticiones y 167 verificaciones en verde.
+4. Resultado esperado: 122 peticiones y 183 verificaciones en verde.
 
 También puedes probar cada ruta desde **Swagger UI** en [localhost:8088/docs](http://localhost:8088/docs/): elige el servicio arriba a la derecha, inicia sesión con `POST /api/v1/auth/session` (*Try it out → Execute*) y luego prueba las demás rutas. Comprueba también que una ruta sin versión, como `/api/equipment`, responda **410**.
 
@@ -112,6 +112,9 @@ Abre [localhost:8088](http://localhost:8088). Las cuentas están en el README.
 | 37 | Técnico o jefe | **Catálogo** → abrir un equipo → **Ver historial** | Línea de tiempo con ingreso, préstamos y devoluciones, revisiones, reportes de daño y acciones, cada una con quién la hizo y el folio de su documento |
 | 38 | Técnico | Firmar un documento eligiendo **No mostrar firma** | El recuadro queda vacío, el panel *Firmas* dice «sin sello visible» y **Verificar** muestra la firma íntegra |
 | 39 | Jefe | Firmar el mismo documento con **Mostrar firma** | Su recuadro muestra el sello con QR, nombre y fecha; el documento queda «Firmado» |
+| 40 | Técnico o jefe | En **Inicio**, *Estadísticas de uso*: cambiar entre *Todos los equipos*, *Un laboratorio* y *Equipos elegidos* | Se actualizan las horas de uso, préstamos, revisiones, reportes de daño, vida útil y el gráfico de préstamos de los últimos 6 meses |
+| 41 | Técnico o jefe | Crear un equipo con fecha de ingreso de hace más de 5 años y abrir **Inicio** | Aparece el *Aviso de vida útil* con el equipo marcado |
+| 42 | Técnico o jefe | En el aviso, **Generar informe de baja** con un motivo | El equipo queda dado de baja, se genera el informe IBJ y el aviso ya no lo muestra |
 
 ## 4. Pruebas de resiliencia
 

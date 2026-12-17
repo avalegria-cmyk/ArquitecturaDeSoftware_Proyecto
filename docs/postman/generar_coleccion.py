@@ -83,7 +83,7 @@ coleccion = {
         {"key": "fotoBase64", "value": foto_actual()},
         {"key": "equipoId", "value": ""}, {"key": "reservaId", "value": ""}, {"key": "loanId", "value": ""},
         {"key": "docenteId", "value": "9"}, {"key": "requestKey", "value": ""},
-        {"key": "documentoId", "value": ""}, {"key": "folio", "value": ""}, {"key": "laboratorioId", "value": ""}, {"key": "movimientoId", "value": ""}, {"key": "danoId", "value": ""}, {"key": "danoDocenteId", "value": ""},
+        {"key": "documentoId", "value": ""}, {"key": "folio", "value": ""}, {"key": "laboratorioId", "value": ""}, {"key": "movimientoId", "value": ""}, {"key": "danoId", "value": ""}, {"key": "equipoAntiguoId", "value": ""}, {"key": "danoDocenteId", "value": ""},
         {"key": "inicioReserva", "value": "2027-01-15T08:00"}, {"key": "finReserva", "value": "2027-01-15T10:00"},
     ],
     "item": [
@@ -240,6 +240,30 @@ coleccion = {
                      "pm.test('Cuenta desde la fecha de ingreso', () => pm.expect(e.entryDate).to.eql('2026-03-02'));\n"
                      "pm.test('Límite de 5 años', () => pm.expect(e.usefulLifeEnds).to.eql('2031-03-02'));"),
             peticion("Equipo inexistente → 422", "GET", "/api/v1/reports?equipmentId=99999", None, 422),
+            peticion("Estadísticas de todos los equipos", "GET", "/api/v1/reports/stats", None, 200,
+                     "const d = pm.response.json();\n"
+                     "pm.test('Seis meses de préstamos', () => pm.expect(d.monthlyLoans).to.have.length(6));\n"
+                     "pm.test('Cuenta los equipos', () => pm.expect(d.totals.equipment).to.be.above(0));"),
+            peticion("Estadísticas de un equipo", "GET", "/api/v1/reports/stats?equipmentIds={{equipoId}}", None, 200,
+                     "const t = pm.response.json().totals;\n"
+                     "pm.test('Un equipo con un préstamo y una revisión', () => { pm.expect(t.equipment).to.eql(1); pm.expect(t.loans).to.eql(1); pm.expect(t.reviews).to.eql(1); });"),
+            peticion("Estadísticas con ids inválidos → 422", "GET", "/api/v1/reports/stats?equipmentIds=1,abc", None, 422),
+            peticion("Laboratorio sin equipos → 422", "GET", "/api/v1/reports/stats?labId=999999", None, 422),
+            peticion("Equipos y laboratorio a la vez → 422", "GET", "/api/v1/reports/stats?equipmentIds=1&labId=1", None, 422),
+            peticion("Equipo con 5 años de uso", "POST", "/api/v1/equipment",
+                     {"name": "Proyector antiguo Postman", "category": "Proyectores", "status": "disponible", "location": "Bodega",
+                      "description": "Ingresó hace más de 5 años", "entryDate": "2021-01-04", "responsibleId": "{{docenteId}}",
+                      "photos": ["{{fotoBase64}}"]}, 201,
+                     "pm.collectionVariables.set('equipoAntiguoId', pm.response.json().equipment.id);"),
+            peticion("Aviso: vida útil cumplida", "GET", "/api/v1/reports/usage?equipmentId={{equipoAntiguoId}}", None, 200,
+                     "pm.test('Cumplida', () => pm.expect(pm.response.json().equipment[0].lifeStatus).to.eql('cumplida'));"),
+            peticion("Dar de baja el equipo antiguo", "POST", "/api/v1/equipment/actions",
+                     {"action": "baja", "equipmentIds": ["{{equipoAntiguoId}}"], "reason": "Cumplió sus 5 años de vida útil"}, 201,
+                     "pm.collectionVariables.set('movimientoId', pm.response.json().movement.id);"),
+            peticion("Informe de baja del equipo antiguo", "POST", "/api/v1/documents", {"movementId": "{{movimientoId}}"}, 201,
+                     "pm.test('Folio IBJ', () => pm.expect(pm.response.json().document.folio).to.match(/^IBJ-/));"),
+            peticion("Ya no aparece en el aviso", "GET", "/api/v1/reports/usage?equipmentId={{equipoAntiguoId}}", None, 200,
+                     "pm.test('Sin aviso', () => pm.expect(pm.response.json().equipment).to.have.length(0));"),
         ]},
         {"name": "8. GraphQL (en Reportes)", "item": [
             peticion_graphql("Query anidada: equipo con préstamos, reserva y revisiones",
@@ -353,7 +377,7 @@ coleccion = {
 
 texto = json.dumps(coleccion, indent=2, ensure_ascii=False)
 # Los ids numéricos se envían como número, no como texto.
-for variable in ("equipoId", "reservaId", "loanId", "docenteId", "documentoId", "movimientoId", "danoId", "danoDocenteId"):
+for variable in ("equipoId", "reservaId", "loanId", "docenteId", "documentoId", "movimientoId", "danoId", "danoDocenteId", "equipoAntiguoId"):
     texto = texto.replace(f'\\"{{{{{variable}}}}}\\"', f"{{{{{variable}}}}}")
 SALIDA.write_text(texto + "\n")
 total = sum(len(carpeta["item"]) for carpeta in coleccion["item"])
