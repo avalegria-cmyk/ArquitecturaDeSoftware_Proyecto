@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "UniEquipos · Microservicios (API v1)",
-    "_postman_id": "52fafffc-239f-4c70-ab85-b5146244b7e9",
+    "_postman_id": "e96306f6-5d8a-4686-8f98-3c8207269830",
     "description": "Pruebas de los 7 microservicios a través del API Gateway (http://localhost:3000) con la API v1 orientada a recursos. Ejecutar las carpetas en orden con el Collection Runner. Postman guarda la cookie de sesión uni_session automáticamente.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -32,6 +32,14 @@
     },
     {
       "key": "requestKey",
+      "value": ""
+    },
+    {
+      "key": "documentoId",
+      "value": ""
+    },
+    {
+      "key": "folio",
       "value": ""
     },
     {
@@ -76,7 +84,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
-                  "pm.test('Los 7 servicios responden', () => pm.expect(Object.keys(pm.response.json().services)).to.have.length(7));"
+                  "pm.test('Los 8 servicios responden', () => pm.expect(Object.keys(pm.response.json().services)).to.have.length(8));"
                 ]
               }
             }
@@ -504,7 +512,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Proyector Postman\",\n  \"category\": \"Proyectores\",\n  \"status\": \"disponible\",\n  \"location\": \"Laboratorio 1\",\n  \"description\": \"Creado desde Postman\",\n  \"photos\": [\n    \"{{fotoBase64}}\"\n  ]\n}",
+              "raw": "{\n  \"name\": \"Proyector Postman\",\n  \"category\": \"Proyectores\",\n  \"status\": \"disponible\",\n  \"location\": \"Laboratorio 1\",\n  \"description\": \"Creado desde Postman\",\n  \"entryDate\": \"2026-03-02\",\n  \"photos\": [\n    \"{{fotoBase64}}\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1390,7 +1398,746 @@
       ]
     },
     {
-      "name": "4. Préstamos (Rust + PostgreSQL)",
+      "name": "4. Documentos y firma electrónica (FastAPI + pyHanko)",
+      "item": [
+        {
+          "name": "Iniciar sesión (técnico de laboratorio)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/auth/session",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "session"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"encargado@demo.uniequipos.test\",\n  \"password\": \"DemoEquipos2026!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('No devuelve la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cargar .p12 con contraseña incorrecta → 422",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/signatures/me",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "signatures",
+                "me"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "firmas_prueba/tecnico.p12"
+                },
+                {
+                  "key": "password",
+                  "type": "text",
+                  "value": "otra-clave"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 422', () => pm.expect(pm.response.code).to.be.oneOf([422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cargar firma del técnico",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/signatures/me",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "signatures",
+                "me"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "firmas_prueba/tecnico.p12"
+                },
+                {
+                  "key": "password",
+                  "type": "text",
+                  "value": "Prueba2026!"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('No guarda la contraseña', () => pm.expect(JSON.stringify(pm.response.json())).to.not.include('Prueba2026!'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mi firma",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/signatures/me",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "signatures",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Titular del certificado', () => pm.expect(pm.response.json().signature.holder).to.include('TÉCNICO'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitudes aceptadas sin documento",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/documents/requests",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "requests"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Aparece la reserva aceptada', () => pm.expect(pm.response.json().requests.map(r => r.id)).to.include(Number(pm.collectionVariables.get('reservaId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Generar solicitud aprobada",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/documents",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reservationId\": {{reservaId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+                  "const d = pm.response.json().document;\npm.collectionVariables.set('documentoId', d.id);\npm.collectionVariables.set('folio', d.folio);\npm.test('Folio SAP-AAAA-NNNNN', () => pm.expect(d.folio).to.match(/^SAP-\\d{4}-\\d{5}$/));\npm.test('Dos espacios sin firmar', () => pm.expect(d.spaces.filter(s => !s.signedAt)).to.have.length(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Generar otra vez la misma → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/documents",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reservationId\": {{reservaId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.expect(pm.response.code).to.be.oneOf([409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PDF del documento",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/documents/{{documentoId}}/pdf",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "{{documentoId}}",
+                "pdf"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Es PDF', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/pdf'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Firmar el espacio del jefe → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/documents/{{documentoId}}/signatures",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "{{documentoId}}",
+                "signatures"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"space\": \"aprobado\",\n  \"password\": \"Prueba2026!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 403 o 409', () => pm.expect(pm.response.code).to.be.oneOf([403, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Firmar con contraseña incorrecta → 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/documents/{{documentoId}}/signatures",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "{{documentoId}}",
+                "signatures"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"space\": \"elaborado\",\n  \"password\": \"incorrecta\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 422', () => pm.expect(pm.response.code).to.be.oneOf([422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Técnico firma (izquierda)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/documents/{{documentoId}}/signatures",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "{{documentoId}}",
+                "signatures"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"space\": \"elaborado\",\n  \"password\": \"Prueba2026!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Sigue pendiente del jefe', () => pm.expect(pm.response.json().document.status).to.eql('pendiente'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Iniciar sesión (jefe de laboratorio)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/auth/session",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "session"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"administrador@demo.uniequipos.test\",\n  \"password\": \"DemoEquipos2026!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('No devuelve la contraseña', () => pm.expect(pm.response.json().user).to.not.have.property('passwordHash'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cargar firma del jefe",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/signatures/me",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "signatures",
+                "me"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "firmas_prueba/jefe.p12"
+                },
+                {
+                  "key": "password",
+                  "type": "text",
+                  "value": "Prueba2026!"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Jefe firma (derecha)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/documents/{{documentoId}}/signatures",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "{{documentoId}}",
+                "signatures"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"space\": \"aprobado\",\n  \"password\": \"Prueba2026!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Documento firmado', () => pm.expect(pm.response.json().document.status).to.eql('firmado'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Verificación pública (JSON)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/verification/{{folio}}?format=json",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "verification",
+                "{{folio}}"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "json"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Dos firmas íntegras', () => pm.expect(pm.response.json().signatures.every(s => s.intact === true)).to.be.true);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Folio con formato inválido → 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/verification/NO-VALE?format=json",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "verification",
+                "NO-VALE"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "json"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404 o 422', () => pm.expect(pm.response.code).to.be.oneOf([404, 422]));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Préstamos (Rust + PostgreSQL)",
       "item": [
         {
           "name": "Iniciar sesión (administrador, modo prueba)",
@@ -1709,7 +2456,7 @@
       ]
     },
     {
-      "name": "5. Mantenimiento (Bun + SQLite)",
+      "name": "6. Mantenimiento (Bun + SQLite)",
       "item": [
         {
           "name": "Unidades en revisión",
@@ -1832,7 +2579,7 @@
       ]
     },
     {
-      "name": "6. Reportes (FastAPI + MySQL)",
+      "name": "7. Reportes (FastAPI + MySQL)",
       "item": [
         {
           "name": "Reporte general",
@@ -1945,6 +2692,48 @@
           ]
         },
         {
+          "name": "Horas de uso y vida útil",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/reports/usage?equipmentId={{equipoId}}",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "reports",
+                "usage"
+              ],
+              "query": [
+                {
+                  "key": "equipmentId",
+                  "value": "{{equipoId}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const e = pm.response.json().equipment[0];\npm.test('Cuenta desde la fecha de ingreso', () => pm.expect(e.entryDate).to.eql('2026-03-02'));\npm.test('Límite de 5 años', () => pm.expect(e.usefulLifeEnds).to.eql('2031-03-02'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Equipo inexistente → 422",
           "request": {
             "method": "GET",
@@ -1987,7 +2776,7 @@
       ]
     },
     {
-      "name": "7. GraphQL (en Reportes)",
+      "name": "8. GraphQL (en Reportes)",
       "item": [
         {
           "name": "Query anidada: equipo con préstamos, reserva y revisiones",
@@ -2222,7 +3011,7 @@
       ]
     },
     {
-      "name": "8. Limpieza",
+      "name": "9. Limpieza",
       "item": [
         {
           "name": "Deshabilitar equipo de prueba",

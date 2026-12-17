@@ -10,13 +10,13 @@ El proyecto empezó como un **monolito** (PHP 8.4 con Clean Architecture y una s
 Navegador ─► web :8088 (Nginx + React) ─► API Gateway :3000 (Spring Boot)
                                               │  autenticación, enrutamiento, límite de intentos,
                                               │  circuit breaker, reintentos y logs con correlación
-   ┌──────────────┬──────────────┬────────────┼─────────────┬───────────────┬──────────────┐
-   ▼              ▼              ▼            ▼             ▼               ▼              ▼
-Identidad     Catálogo       Reservas     Préstamos    Mantenimiento     Reportes    Notificaciones
-PHP 8.4       AdonisJS       NestJS       Rust         Bun + Fastify     FastAPI     Go
-:3001         :3002          :3003        :3004        :3005             :3006       :3007 (SSE)
-MySQL         MongoDB        PostgreSQL   PostgreSQL   SQLite            MySQL       sin base
-identidad_db  catalogo_db    reservas_db  prestamos_db mantenimiento.db  reportes_db
+   ┌──────────────┬──────────────┬────────────┼─────────────┬───────────────┬──────────────┬──────────────┐
+   ▼              ▼              ▼            ▼             ▼               ▼              ▼              ▼
+Identidad     Catálogo       Reservas     Préstamos    Mantenimiento     Reportes    Notificaciones   Documentos
+PHP 8.4       AdonisJS       NestJS       Rust         Bun + Fastify     FastAPI     Go               FastAPI + pyHanko
+:3001         :3002          :3003        :3004        :3005             :3006       :3007 (SSE)      :3008
+MySQL         MongoDB        PostgreSQL   PostgreSQL   SQLite            MySQL       sin base         PostgreSQL
+identidad_db  catalogo_db    reservas_db  prestamos_db mantenimiento.db  reportes_db                  documentos_db
    │              │              │            │             │               ▲              ▲
    └──────────────┴──── publican eventos ─────┴─────────────┘               │ consumen     │
                               ▼                                             │              │
@@ -27,12 +27,19 @@ identidad_db  catalogo_db    reservas_db  prestamos_db mantenimiento.db  reporte
 |---|---|---|---|
 | `api-gateway` | Java 21, Spring Cloud Gateway, Resilience4j | Punto único de entrada | — |
 | `servicio_identidad` | PHP 8.4 (Clean Architecture del monolito) | Login con JWT en cookie, sesiones, contraseñas, usuarios | `users`, `auth_sessions` |
-| `servicio_catalogo` | AdonisJS 7 + Mongoose | Equipos, imágenes, códigos y estado de cada unidad | `equipment`, `equipment_images`, `counters` |
+| `servicio_catalogo` | AdonisJS 7 + Mongoose | Equipos, imágenes, códigos, estado y fecha de ingreso de cada unidad | `equipment`, `equipment_images`, `counters` |
 | `servicio_reservas` | NestJS 12 + pg | Solicitudes con horario y aprobación en 3 fases | `reservations`, `reservation_events` |
 | `servicio_prestamos` | Rust (Axum + SQLx) | Inicio y devolución con foto de evidencia | `loans`, `loan_photos` |
 | `servicio_mantenimiento` | Bun + Fastify + `bun:sqlite` | Revisión de equipos devueltos | `maintenance_reviews` |
-| `servicio_reportes` | Python FastAPI + Uvicorn + SQLAlchemy | Historial, exportación a Excel y bitácora central | `audit_logs` |
+| `servicio_reportes` | Python FastAPI + Uvicorn + SQLAlchemy | Historial, Excel, bitácora central, horas de uso y vida útil (5 años) | `audit_logs`, `lifespan_alerts` |
 | `servicio_notificaciones` | Go (net/http) | Avisos en tiempo real por SSE | — |
+| `servicio_documentos` | Python FastAPI + pyHanko + ReportLab | Solicitud aprobada de préstamo en PDF, firma electrónica `.p12` (PAdES) y verificación pública por QR | `documents`, `document_signatures`, `user_signatures` |
+
+**Roles.** Estudiante, docente, jefe de laboratorio (código interno `administrador`) y técnico de laboratorio (código interno `encargado`). Se conservaron los códigos para no migrar datos; solo cambiaron los nombres que se muestran.
+
+**Firma electrónica.** Cada usuario carga su `.p12` en **Mi perfil**. El archivo se guarda cifrado (AES-GCM con `DOCUMENTOS_CLAVE`) y la contraseña nunca se guarda: se pide en cada firma y, si no abre el `.p12`, no se firma (5 intentos fallidos bloquean 10 minutos). El documento tiene dos espacios al final: a la izquierda firma el técnico que lo elaboró y a la derecha el jefe de laboratorio, en ese orden.
+
+**Horas de uso.** Desde la fecha de ingreso, cada día de lunes a viernes suma la jornada de 07:00 a 16:00 (9 h, feriados incluidos). Los préstamos suman solo las horas fuera de esa jornada. El tope es la vida útil de 5 años; una revisión diaria avisa al llegar al 90 % y al 100 %.
 
 ### Decisiones de diseño
 
@@ -68,7 +75,7 @@ La API está **orientada a recursos**: las rutas usan sustantivos y la acción l
 
 Códigos de respuesta: `200` correcto, `201` recurso creado, `401` sin sesión, `403` sin permiso, `404` recurso inexistente, `409` conflicto de estado (por ejemplo, un horario ocupado), `410` versión retirada, `422` datos no válidos, `429` demasiados intentos y `503` servicio no disponible. Todos los errores tienen la forma `{ "message": "..." }`.
 
-**API-First con OpenAPI.** Cada servicio tiene su contrato `openapi.yaml` (OpenAPI 3.1) junto a su código: es el acuerdo entre frontend, backend y pruebas. **Swagger UI** ([localhost:8088/docs](http://localhost:8088/docs/)) muestra los 8 contratos y permite probar cada ruta con la sesión de la aplicación. La colección de Postman se genera con `docs/postman/generar_coleccion.py`.
+**API-First con OpenAPI.** Cada servicio tiene su contrato `openapi.yaml` (OpenAPI 3.1) junto a su código: es el acuerdo entre frontend, backend y pruebas. **Swagger UI** ([localhost:8088/docs](http://localhost:8088/docs/)) muestra los 9 contratos y permite probar cada ruta con la sesión de la aplicación. La colección de Postman se genera con `docs/postman/generar_coleccion.py`.
 
 ### GraphQL
 
@@ -168,7 +175,8 @@ PROGRAMAu2/
 ├── servicio_mantenimiento/    Bun + Fastify + SQLite
 ├── servicio_reportes/         Python FastAPI + MySQL
 ├── servicio_notificaciones/   Go
-├── frontend/                  React 19 + Vite (sin cambios: las rutas /api se conservaron)
+├── servicio_documentos/       Python FastAPI + pyHanko + PostgreSQL
+├── frontend/                  React 19 + Vite
 ├── migracion/                 Copia de datos del monolito (legado/ = esquema y datos exportados)
 ├── docker/                    Nginx del frontend e inicialización de MySQL, PostgreSQL y MongoDB
 ├── docs/                      Guía de pruebas, Postman y contrato OpenAPI
