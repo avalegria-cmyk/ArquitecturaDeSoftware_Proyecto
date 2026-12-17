@@ -9,7 +9,7 @@ import { publicar } from '#services/eventos'
  * piden los datos y los cambios de estado por aquí (Database per Service).
  */
 export default class InternoController {
-  /** GET /internal/equipment?ids=1,2&status=disponible */
+  /** GET /internal/equipment?ids=1,2&status=disponible&labId=3 */
   async index({ request }: HttpContext) {
     const filtro: Record<string, unknown> = {}
     const ids = String(request.input('ids', ''))
@@ -18,6 +18,8 @@ export default class InternoController {
       .filter((n) => Number.isInteger(n) && n > 0)
     if (ids.length) filtro.id = { $in: ids }
     if (request.input('status')) filtro.status = String(request.input('status'))
+    const lab = Number(request.input('labId'))
+    if (Number.isInteger(lab) && lab > 0) filtro.labId = lab
     const equipos = await Equipo.find(filtro)
       .sort({ category: 1, name: 1, code: 1 })
       .lean<EquipoDoc[]>()
