@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FilePlus2,
   LoaderCircle,
   MousePointerClick,
@@ -17,6 +19,7 @@ const estado = { pendiente: "Pendiente de firma", firmado: "Firmado" };
 
 function SignDialog({ space, onClose, onSign }) {
   const [password, setPassword] = useState("");
+  const [visible, setVisible] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const field = useRef(null);
@@ -31,7 +34,7 @@ function SignDialog({ space, onClose, onSign }) {
     setBusy(true);
     setError("");
     try {
-      await onSign(password);
+      await onSign(password, visible);
     } catch (e) {
       setError(e.message);
       setPassword("");
@@ -68,6 +71,34 @@ function SignDialog({ space, onClose, onSign }) {
         <p className="form-hint">
           Se usa solo para firmar este documento y no se guarda.
         </p>
+        <div className="sign-visibility">
+          <span>Sello de la firma en el documento</span>
+          <div role="group" aria-label="Sello de la firma">
+            <button
+              type="button"
+              className={visible ? "is-active" : ""}
+              aria-pressed={visible}
+              onClick={() => setVisible(true)}
+              disabled={busy}
+            >
+              <Eye size={16} /> Mostrar firma
+            </button>
+            <button
+              type="button"
+              className={!visible ? "is-active" : ""}
+              aria-pressed={!visible}
+              onClick={() => setVisible(false)}
+              disabled={busy}
+            >
+              <EyeOff size={16} /> No mostrar firma
+            </button>
+          </div>
+          <small>
+            {visible
+              ? "En el recuadro aparecerá el sello con el código QR, tu nombre y la fecha."
+              : "El documento queda firmado y verificable, pero el recuadro no muestra el sello."}
+          </small>
+        </div>
         <div className="dialog-actions">
           <button
             type="button"
@@ -111,8 +142,13 @@ function DocumentView({ api, document: initial, onBack, onChanged }) {
     };
   }, [api, doc.id, doc.sha256]);
 
-  async function sign(password) {
-    const result = await api.signDocument(doc.id, space.name, password);
+  async function sign(password, visible) {
+    const result = await api.signDocument(
+      doc.id,
+      space.name,
+      password,
+      visible,
+    );
     setDoc(result.document);
     setSpace(null);
     setSelecting(false);
@@ -200,6 +236,7 @@ function DocumentView({ api, document: initial, onBack, onChanged }) {
                   <small>
                     {s.certificateHolder} ·{" "}
                     {new Date(s.signedAt).toLocaleString("es-EC")}
+                    {s.visible === false && " · sin sello visible"}
                   </small>
                 ) : (
                   <small>Sin firmar</small>

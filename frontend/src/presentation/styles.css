@@ -2888,3 +2888,43 @@ button.seat-empty:focus-visible {
   color: var(--green);
   font-weight: 600;
 }
+
+/* Firma visible u oculta */
+.sign-visibility {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sign-visibility [role="group"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.sign-visibility [role="group"] button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 0;
+  background: white;
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+.sign-visibility [role="group"] button + button {
+  border-left: 1px solid var(--line);
+}
+.sign-visibility [role="group"] button.is-active {
+  background: var(--green);
+  color: white;
+}
+.sign-visibility small {
+  font-weight: 400;
+  color: var(--muted);
+}

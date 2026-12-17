@@ -129,10 +129,10 @@ export const api = {
       body: JSON.stringify({ movementId }),
     }),
   documentPdf: (id) => binary(`/documents/${id}/pdf`),
-  signDocument: (id, space, password) =>
+  signDocument: (id, space, password, visible = true) =>
     request(`/documents/${id}/signatures`, {
       method: "POST",
-      body: JSON.stringify({ space, password }),
+      body: JSON.stringify({ space, password, visible }),
     }),
   reports: () => request("/reports"),
   exportReport: async (id = null) => {
