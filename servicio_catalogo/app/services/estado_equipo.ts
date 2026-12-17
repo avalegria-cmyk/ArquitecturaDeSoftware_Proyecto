@@ -7,11 +7,16 @@ import type { Estado } from '#models/equipo'
  */
 export function siguienteEstado(actual: Estado, solicitado: Estado): Estado {
   if (solicitado === actual) return actual
-  if (actual === 'prestado') throw conflictoDominio('Primero registra la devolución del préstamo activo.')
+  if (actual === 'prestado')
+    throw conflictoDominio('Primero registra la devolución del préstamo activo.')
   if (actual === 'mantenimiento')
-    throw conflictoDominio('Habilita este equipo desde Mantenimiento, con foto y comentarios de revisión.')
-  if (solicitado === 'prestado') throw conflictoDominio('El estado En préstamo se establece al iniciar el uso.')
-  if (solicitado === 'deshabilitado') throw conflictoDominio('Usa Deshabilitar para dar de baja la unidad.')
+    throw conflictoDominio(
+      'Habilita este equipo desde Mantenimiento, con foto y comentarios de revisión.'
+    )
+  if (solicitado === 'prestado')
+    throw conflictoDominio('El estado En préstamo se establece al iniciar el uso.')
+  if (solicitado === 'deshabilitado')
+    throw conflictoDominio('Usa Deshabilitar para dar de baja la unidad.')
   if (solicitado === 'disponible' && !['fuera_servicio', 'deshabilitado'].includes(actual))
     throw conflictoDominio('No se puede habilitar este equipo desde el catálogo.')
   if (actual === 'deshabilitado' && solicitado !== 'disponible')
@@ -21,7 +26,9 @@ export function siguienteEstado(actual: Estado, solicitado: Estado): Estado {
 
 export function estadoDeshabilitado(actual: Estado): Estado {
   if (actual === 'prestado')
-    throw conflictoDominio('Primero registra la devolución del préstamo activo antes de deshabilitar la unidad.')
+    throw conflictoDominio(
+      'Primero registra la devolución del préstamo activo antes de deshabilitar la unidad.'
+    )
   return 'deshabilitado'
 }
 

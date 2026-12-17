@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus, LoaderCircle } from "lucide-react";
 import { preparePhoto, photoSize } from "../../../infrastructure/photo.js";
 import { Modal } from "../../components/Modal.jsx";
@@ -9,7 +9,12 @@ const initial = {
   status: "disponible",
   location: "",
   description: "",
+  entryDate: "",
+  responsibleId: "",
 };
+// Fecha de hoy en Ecuador (AAAA-MM-DD) para el campo de ingreso.
+const today = () =>
+  new Date().toLocaleDateString("en-CA", { timeZone: "America/Guayaquil" });
 export function EquipmentForm({
   api,
   items,
@@ -20,9 +25,14 @@ export function EquipmentForm({
   const [form, setForm] = useState(
     equipment
       ? Object.fromEntries(
-          Object.keys(initial).map((key) => [key, equipment[key]]),
+          Object.keys(initial).map((key) => [
+            key,
+            key === "responsibleId"
+              ? String(equipment.responsible?.id ?? "")
+              : (equipment[key] ?? ""),
+          ]),
         )
-      : initial,
+      : { ...initial, entryDate: today() },
   );
   const [photos, setPhotos] = useState([]),
     [removeImageIds, setRemoveImageIds] = useState([]),
@@ -32,6 +42,17 @@ export function EquipmentForm({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [teachers, setTeachers] = useState(null);
+  useEffect(() => {
+    let active = true;
+    api
+      .equipmentTeachers()
+      .then((r) => active && setTeachers(r.teachers))
+      .catch((e) => active && (setTeachers([]), setError(e.message)));
+    return () => {
+      active = false;
+    };
+  }, [api]);
   const categories = [
     ...new Set([
       "Computadoras",
@@ -53,7 +74,15 @@ export function EquipmentForm({
     try {
       const payload = {
         ...Object.fromEntries(
-          Object.entries(form).map(([key, value]) => [key, value.trim()]),
+          Object.entries(form)
+            .map(([key, value]) => [key, value.trim()])
+            .filter(
+              ([key, value]) =>
+                !["entryDate", "responsibleId"].includes(key) || value,
+            )
+            .map(([key, value]) =>
+              key === "responsibleId" ? [key, Number(value)] : [key, value],
+            ),
         ),
         photos: photos.map((photo) => photo.base64),
       };
@@ -151,11 +180,12 @@ export function EquipmentForm({
               </datalist>
             </label>
             <label>
-              {equipment
-                ? "Estado del equipo"
-                : "Estado inicial"}
+              {equipment ? "Estado del equipo" : "Estado inicial"}
               <select
-                disabled={equipment?.status === "prestado" || equipment?.status === "mantenimiento"}
+                disabled={
+                  equipment?.status === "prestado" ||
+                  equipment?.status === "mantenimiento"
+                }
                 name="status"
                 value={form.status}
                 onChange={update}
@@ -170,6 +200,41 @@ export function EquipmentForm({
                 <option value="disponible">Disponible</option>
                 <option value="mantenimiento">En mantenimiento</option>
                 <option value="fuera_servicio">Fuera de servicio</option>
+              </select>
+            </label>
+            <label>
+              Fecha de ingreso
+              <input
+                type="date"
+                name="entryDate"
+                value={form.entryDate}
+                onChange={update}
+                max={today()}
+                required={!equipment}
+                aria-describedby="entry-date-help"
+              />
+              <small id="entry-date-help" className="form-hint">
+                Desde esta fecha se cuentan sus horas de uso.
+              </small>
+            </label>
+            <label>
+              Docente responsable
+              <select
+                name="responsibleId"
+                value={form.responsibleId}
+                onChange={update}
+                required={!equipment || !equipment.responsible}
+              >
+                <option value="">
+                  {teachers === null
+                    ? "Cargando docentes…"
+                    : "Selecciona el docente a cargo"}
+                </option>
+                {(teachers || []).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="full-width">

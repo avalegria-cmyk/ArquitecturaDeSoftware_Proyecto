@@ -8,7 +8,7 @@ export const PASOS = {
   enviado: 'Enviado',
   docente: 'Aceptado por docente responsable',
   jefe_laboratorio: 'Aceptado por jefe de laboratorio',
-  encargado_laboratorio: 'Aceptado por encargado de laboratorio',
+  encargado_laboratorio: 'Aceptado por técnico de laboratorio',
 } as const;
 export type Paso = keyof typeof PASOS;
 export type Fase = Exclude<Paso, 'enviado'>;

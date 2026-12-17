@@ -1,5 +1,5 @@
 import { RealtimeContext } from "./components/RealtimeContext.jsx";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import {
   LayoutDashboard,
   Boxes,
@@ -18,6 +18,8 @@ import {
   LoaderCircle,
   Construction,
   ClipboardCheck,
+  FileSignature,
+  Building2,
 } from "lucide-react";
 import { roles, modulesFor } from "../domain/roles.js";
 import { Brand } from "./components/Brand.jsx";
@@ -30,14 +32,23 @@ import { Maintenance } from "./modules/maintenance/Maintenance.jsx";
 import { Profile } from "./modules/account/Profile.jsx";
 import { Users as UsersPage } from "./modules/account/Users.jsx";
 import { Reports } from "./modules/reports/Reports.jsx";
+import { Labs } from "./modules/labs/Labs.jsx";
+// pdf.js es pesado: la página de documentos se descarga solo cuando se abre.
+const Documents = lazy(() =>
+  import("./modules/documents/Documents.jsx").then((m) => ({
+    default: m.Documents,
+  })),
+);
 const nav = {
   inicio: ["Inicio", LayoutDashboard],
   equipos: ["Catálogo de equipos", Boxes],
+  laboratorios: ["Laboratorios", Building2],
   reservas: ["Reservas", CalendarDays],
   aprobaciones: ["Aprobaciones", ClipboardCheck],
   prestamos: ["Préstamos", ArrowLeftRight],
   mantenimiento: ["Mantenimiento", Wrench],
   reportes: ["Reportes", ChartNoAxesCombined],
+  documentos: ["Documentos", FileSignature],
   usuarios: ["Usuarios", Users],
   perfil: ["Mi perfil", UserRound],
 };
@@ -45,11 +56,13 @@ const pending = {};
 const pagePaths = {
   inicio: "/",
   equipos: "/equipos",
+  laboratorios: "/laboratorios",
   reservas: "/reservas",
   aprobaciones: "/aprobaciones",
   prestamos: "/prestamos",
   mantenimiento: "/mantenimiento",
   reportes: "/reportes",
+  documentos: "/documentos",
   usuarios: "/usuarios",
   perfil: "/perfil",
 };
@@ -380,6 +393,7 @@ export function App({ api, demo }) {
               <>
                 {safePage === "inicio" && (
                   <Dashboard
+                    api={api}
                     user={user}
                     items={items}
                     onNavigate={navigate}
@@ -424,6 +438,16 @@ export function App({ api, demo }) {
                 )}
                 {safePage === "mantenimiento" && <Maintenance api={api} />}
                 {safePage === "reportes" && <Reports api={api} />}
+                {safePage === "laboratorios" && (
+                  <Labs api={api} user={user} onNavigate={navigate} />
+                )}
+                {safePage === "documentos" && (
+                  <Suspense
+                    fallback={<p className="form-hint">Cargando documentos…</p>}
+                  >
+                    <Documents api={api} user={user} />
+                  </Suspense>
+                )}
                 {pending[safePage] && (
                   <>
                     <div className="page-heading">
@@ -473,6 +497,8 @@ export function App({ api, demo }) {
             : null
         }
         onClose={() => setSelected(null)}
+        api={api}
+        user={user}
       />
     </div>
   );

@@ -20,6 +20,7 @@ COPY servicio_prestamos/openapi.yaml /salida/specs/prestamos.yaml
 COPY servicio_mantenimiento/openapi.yaml /salida/specs/mantenimiento.yaml
 COPY servicio_reportes/openapi.yaml /salida/specs/reportes.yaml
 COPY servicio_notificaciones/openapi.yaml /salida/specs/notificaciones.yaml
+COPY servicio_documentos/openapi.yaml /salida/specs/documentos.yaml
 
 FROM nginx:stable-alpine
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf

@@ -9,8 +9,12 @@ import {
 } from "lucide-react";
 import { summarizeEquipment } from "../../../application/catalog.js";
 import { EquipmentCard } from "../catalog/Catalog.jsx";
-export function Dashboard({ user, items, onNavigate, onSelect }) {
+import { canManage } from "../../../domain/roles.js";
+import { LifespanAlerts } from "./LifespanAlerts.jsx";
+import { StatsPanel } from "./StatsPanel.jsx";
+export function Dashboard({ user, items, onNavigate, onSelect, api }) {
   const s = summarizeEquipment(items);
+  const manager = api && canManage(user.role);
   return (
     <>
       <div className="page-heading">
@@ -29,6 +33,9 @@ export function Dashboard({ user, items, onNavigate, onSelect }) {
           }).format(new Date())}
         </span>
       </div>
+      {manager && (
+        <LifespanAlerts api={api} items={items} onNavigate={onNavigate} />
+      )}
       <section className="welcome-banner">
         <div>
           <h2>
@@ -83,6 +90,7 @@ export function Dashboard({ user, items, onNavigate, onSelect }) {
           <div className="empty">Todavía no hay equipos registrados.</div>
         )}
       </section>
+      {manager && <StatsPanel api={api} items={items} />}
     </>
   );
 }

@@ -4,7 +4,12 @@ const MAXIMO_BASE64 = 5592408
 
 /** Decodifica base64 de forma estricta, igual que base64_decode($x, true) en PHP. */
 export function decodificar(base64: unknown, mensaje: string): Buffer {
-  if (typeof base64 !== 'string' || base64.length > MAXIMO_BASE64 || base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) {
+  if (
+    typeof base64 !== 'string' ||
+    base64.length > MAXIMO_BASE64 ||
+    base64.length % 4 !== 0 ||
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)
+  ) {
     throw invalido(mensaje)
   }
   return Buffer.from(base64, 'base64')
@@ -16,7 +21,11 @@ export function prepararFoto(bytes: Buffer) {
     throw invalido('La foto debe ocupar como máximo 4 MB después de comprimirla.')
   }
   const medidas = medidasJpeg(bytes)
-  if (!medidas || Math.max(medidas.width, medidas.height) > 2560 || Math.min(medidas.width, medidas.height) < 480) {
+  if (
+    !medidas ||
+    Math.max(medidas.width, medidas.height) > 2560 ||
+    Math.min(medidas.width, medidas.height) < 480
+  ) {
     throw invalido('Envía una foto JPEG nítida, con lados de entre 480 y 2560 píxeles.')
   }
   return { bytes, ...medidas }

@@ -35,6 +35,7 @@ services:
       MANTENIMIENTO_URL: http://mantenimiento:3005
       REPORTES_URL: http://reportes:3006
       NOTIFICACIONES_URL: http://notificaciones:3007
+      DOCUMENTOS_URL: http://documentos:3008
     depends_on:
       - identidad
       - catalogo
@@ -43,6 +44,7 @@ services:
       - mantenimiento
       - reportes
       - notificaciones
+      - documentos
 
   # 3001 · PHP 8.4 · MySQL identidad_db
   identidad:
@@ -67,6 +69,7 @@ services:
       APP_KEY: ${CATALOGO_APP_KEY}
       APP_URL: http://catalogo:3002
       MONGO_URL: mongodb://catalogo:${CATALOGO_DB_PASSWORD}@mongo:27017/catalogo_db
+      IDENTIDAD_URL: http://identidad:3001
     depends_on:
       mongo:
         condition: service_healthy
@@ -116,6 +119,7 @@ services:
       RESERVAS_URL: http://reservas:3003
       PRESTAMOS_URL: http://prestamos:3004
       MANTENIMIENTO_URL: http://mantenimiento:3005
+      DOCUMENTOS_URL: http://documentos:3008
     depends_on:
       mysql:
         condition: service_healthy
@@ -126,6 +130,21 @@ services:
     environment:
       INTERNAL_TOKEN: ${INTERNAL_TOKEN}
       RABBITMQ_URL: amqp://uniequipos:${RABBITMQ_PASSWORD}@rabbitmq:5672
+
+  # 3008 · Python FastAPI + pyHanko · PostgreSQL documentos_db (documentos con firma electrónica)
+  documentos:
+    build: ./servicio_documentos
+    environment:
+      <<: *interno
+      DATABASE_URL: postgresql+psycopg://documentos:${DOCUMENTOS_DB_PASSWORD}@postgres:5432/documentos_db
+      # Clave del servidor con la que se cifran los archivos .p12 (la contraseña de la firma nunca se guarda).
+      DOCUMENTOS_CLAVE: ${DOCUMENTOS_CLAVE}
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8088}
+      RESERVAS_URL: http://reservas:3003
+      CATALOGO_URL: http://catalogo:3002
+    depends_on:
+      postgres-bases:
+        condition: service_completed_successfully
 
   # --- Mensajería asíncrona ---
   # Broker de mensajes: los servicios publican eventos y Reportes/Notificaciones los consumen desde colas.
@@ -168,6 +187,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD}
       RESERVAS_DB_PASSWORD: ${RESERVAS_DB_PASSWORD}
       PRESTAMOS_DB_PASSWORD: ${PRESTAMOS_DB_PASSWORD}
+      DOCUMENTOS_DB_PASSWORD: ${DOCUMENTOS_DB_PASSWORD}
     volumes:
       - micro_postgres_data:/var/lib/postgresql
       - ./docker/postgres/01-bases.sh:/docker-entrypoint-initdb.d/01-bases.sh:ro
@@ -176,6 +196,23 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
+
+  # Crea en PostgreSQL las bases que falten (por ejemplo documentos_db en una instalación anterior) y termina.
+  postgres-bases:
+    image: postgres:18-alpine
+    restart: "no"
+    command: ["sh", "/bases.sh"]
+    environment:
+      PGHOST: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD}
+      RESERVAS_DB_PASSWORD: ${RESERVAS_DB_PASSWORD}
+      PRESTAMOS_DB_PASSWORD: ${PRESTAMOS_DB_PASSWORD}
+      DOCUMENTOS_DB_PASSWORD: ${DOCUMENTOS_DB_PASSWORD}
+    volumes:
+      - ./docker/postgres/01-bases.sh:/bases.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   mongo:
     image: mongo:8
