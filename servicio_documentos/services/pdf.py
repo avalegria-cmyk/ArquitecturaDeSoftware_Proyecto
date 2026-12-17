@@ -1,4 +1,5 @@
-"""Genera el PDF de la «Solicitud aprobada de préstamo de equipo» con ReportLab.
+"""Genera con ReportLab los PDF firmables: la «Solicitud aprobada de préstamo de equipo» y las
+actas de acciones sobre equipos (mantenimiento, traslado, cambio de responsable y baja).
 
 Al final del documento se dibujan los espacios de firma (izquierda: quien elabora,
 derecha: jefe de laboratorio). Sus coordenadas se devuelven para crear en el PDF los
@@ -19,6 +20,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.platypus import Flowable, Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from seguridad import ROLES as ROLES_VISIBLES
 
 ECUADOR = ZoneInfo("America/Guayaquil")
 LOGO = Path(__file__).resolve().parent.parent / "recursos" / "logo_espe.png"
@@ -90,10 +93,11 @@ class BloqueFirmas(Flowable):
 
     ALTO_CAJA = 2.6 * cm
 
-    def __init__(self, ancho: float, registro: list[Espacio]):
+    def __init__(self, ancho: float, registro: list[Espacio], etiquetas: list[tuple[str, str, str]] | None = None):
         super().__init__()
         self.ancho = ancho
         self.registro = registro
+        self.etiquetas = etiquetas or ESPACIOS
         self.ancho_caja = (ancho - 2 * cm) / 2
 
     def wrap(self, *_):
@@ -103,7 +107,7 @@ class BloqueFirmas(Flowable):
         c = self.canv
         base_x, base_y = c.absolutePosition(0, 0)
         y_caja = 1.4 * cm
-        for i, (nombre, accion, rol) in enumerate(ESPACIOS):
+        for i, (nombre, accion, rol) in enumerate(self.etiquetas):
             x = i * (self.ancho_caja + 2 * cm)
             # Línea de firma y leyendas debajo del recuadro.
             c.setStrokeColor(GRIS_LINEA)
@@ -130,12 +134,13 @@ def _qr(url: str, lado: float) -> Drawing:
     return dibujo
 
 
-def solicitud_prestamo(reserva: dict, folio: str, url_verificacion: str, emitido: datetime) -> tuple[bytes, list[Espacio]]:
-    """Devuelve el PDF sin firmar y la posición de los espacios de firma."""
+def _armar(folio: str, url_verificacion: str, emitido: datetime, titulo_pdf: str, titulo: str,
+           secciones, etiquetas=None) -> tuple[bytes, list[Espacio]]:
+    """Estructura común: logo, título, folio, secciones del documento, firmas y pie con QR."""
     salida = io.BytesIO()
     margen = 2 * cm
     doc = SimpleDocTemplate(salida, pagesize=A4, leftMargin=margen, rightMargin=margen, topMargin=1.4 * cm, bottomMargin=2.2 * cm,
-                            title=f"Solicitud aprobada de préstamo {folio}", author="UniEquipos", subject="Solicitud aprobada de préstamo de equipo")
+                            title=f"{titulo_pdf} {folio}", author="UniEquipos", subject=titulo_pdf)
     ancho = A4[0] - 2 * margen
     espacios: list[Espacio] = []
 
@@ -151,32 +156,6 @@ def solicitud_prestamo(reserva: dict, folio: str, url_verificacion: str, emitido
         canvas.drawRightString(A4[0] - margen, 0.7 * cm, f"Página {documento.page}")
         canvas.restoreState()
 
-    logo = Image(str(LOGO), width=ancho, height=ancho * 214 / 1776)
-    equipo = reserva["equipment"]
-    # Línea de tiempo de Reservas: [{key, state, actor, at, note}, ...]
-    eventos = {e.get("key"): e for e in reserva.get("timeline", [])}
-    numero = reserva["id"]
-
-    datos = _tabla([
-        [_p("Solicitante", _celda_b), _p(f"{reserva['requester']['name']} ({reserva['requester']['email']})")],
-        [_p("Docente responsable", _celda_b), _p(reserva["teacher"]["name"])],
-        [_p("Motivo de uso", _celda_b), _p(reserva.get("purpose") or "—")],
-        [_p("Periodo de uso", _celda_b), _p(f"Desde {_fecha(reserva['startsAt'])} hasta {_fecha(reserva['endsAt'])}")],
-        [_p("N.º de solicitud", _celda_b), _p(f"{numero}  (registrada el {_fecha(reserva.get('createdAt') or eventos.get('enviado', {}).get('at'))})")],
-    ], [4.2 * cm, ancho - 4.2 * cm], encabezado=False, etiquetas=True)
-
-    equipo_t = _tabla([
-        [_p("Código", _celda_b), _p("Equipo", _celda_b), _p("Categoría", _celda_b), _p("Ubicación", _celda_b)],
-        [_p(equipo["code"]), _p(equipo["name"]), _p(equipo["category"]), _p(equipo["location"])],
-    ], [2.6 * cm, 6.2 * cm, 3.4 * cm, ancho - 12.2 * cm])
-
-    filas = [[_p(t, _celda_b) for t in ("Etapa", "Responsable", "Fecha y hora", "Resultado", "Observación")]]
-    for paso, etiqueta in ETAPAS.items():
-        evento = eventos.get(paso, {})
-        resultado = "Registrada" if paso == "enviado" and evento else RESULTADOS.get(evento.get("state", "pendiente"), "—")
-        filas.append([_p(etiqueta), _p(evento.get("actor") or "—"), _p(_fecha(evento.get("at"))), _p(resultado), _p(evento.get("note") or "—")])
-    aprobacion = _tabla(filas, [3.8 * cm, 4.2 * cm, 2.9 * cm, 2.2 * cm, ancho - 13.1 * cm])
-
     encabezado = Table([[
         Paragraph(f"<b>Folio:</b> {folio}", _celda),
         Paragraph(f"<b>Fecha de emisión:</b> {emitido.astimezone(ECUADOR):%d/%m/%Y}", _celda),
@@ -184,27 +163,134 @@ def solicitud_prestamo(reserva: dict, folio: str, url_verificacion: str, emitido
     encabezado.setStyle(TableStyle([("ALIGN", (1, 0), (1, 0), "RIGHT"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
 
     historia = [
-        logo,
+        Image(str(LOGO), width=ancho, height=ancho * 214 / 1776),
         Spacer(1, 0.25 * cm),
         Paragraph("Departamento de Ciencias de la Computación · Laboratorios de la Carrera de Tecnologías de la Información", _sub),
         Spacer(1, 0.45 * cm),
-        Paragraph("SOLICITUD APROBADA DE PRÉSTAMO DE EQUIPO", _titulo),
+        Paragraph(titulo, _titulo),
         Spacer(1, 0.35 * cm),
         encabezado,
-        Paragraph("1. Datos de la solicitud", _seccion),
-        datos,
-        Paragraph("2. Equipo solicitado", _seccion),
-        equipo_t,
-        Paragraph("3. Proceso de aprobación", _seccion),
-        aprobacion,
-        Paragraph("4. Constancia", _seccion),
-        Paragraph(
-            f"Se deja constancia de que la solicitud N.º {numero} fue revisada y aprobada por el docente responsable, el jefe de laboratorio "
-            f"y el técnico de laboratorio. El equipo se entrega para el uso indicado en el motivo y durante el periodo autorizado; "
-            f"el solicitante se compromete a devolverlo en las mismas condiciones en que lo recibió. Este documento se firma "
-            f"electrónicamente y su autenticidad puede comprobarse con el código QR o el folio indicado al pie de página.", _parrafo),
+        *secciones(ancho),
         Spacer(1, 1.4 * cm),
-        KeepTogether([BloqueFirmas(ancho, espacios)]),
+        KeepTogether([BloqueFirmas(ancho, espacios, etiquetas)]),
     ]
     doc.build(historia, onFirstPage=pie, onLaterPages=pie)
     return salida.getvalue(), espacios
+
+
+def solicitud_prestamo(reserva: dict, folio: str, url_verificacion: str, emitido: datetime) -> tuple[bytes, list[Espacio]]:
+    """Devuelve el PDF sin firmar y la posición de los espacios de firma."""
+    equipo = reserva["equipment"]
+    # Línea de tiempo de Reservas: [{key, state, actor, at, note}, ...]
+    eventos = {e.get("key"): e for e in reserva.get("timeline", [])}
+    numero = reserva["id"]
+
+    def secciones(ancho):
+        datos = _tabla([
+            [_p("Solicitante", _celda_b), _p(f"{reserva['requester']['name']} ({reserva['requester']['email']})")],
+            [_p("Docente responsable", _celda_b), _p(reserva["teacher"]["name"])],
+            [_p("Motivo de uso", _celda_b), _p(reserva.get("purpose") or "—")],
+            [_p("Periodo de uso", _celda_b), _p(f"Desde {_fecha(reserva['startsAt'])} hasta {_fecha(reserva['endsAt'])}")],
+            [_p("N.º de solicitud", _celda_b), _p(f"{numero}  (registrada el {_fecha(reserva.get('createdAt') or eventos.get('enviado', {}).get('at'))})")],
+        ], [4.2 * cm, ancho - 4.2 * cm], encabezado=False, etiquetas=True)
+
+        equipo_t = _tabla([
+            [_p("Código", _celda_b), _p("Equipo", _celda_b), _p("Categoría", _celda_b), _p("Ubicación", _celda_b)],
+            [_p(equipo["code"]), _p(equipo["name"]), _p(equipo["category"]), _p(equipo["location"])],
+        ], [2.6 * cm, 6.2 * cm, 3.4 * cm, ancho - 12.2 * cm])
+
+        filas = [[_p(t, _celda_b) for t in ("Etapa", "Responsable", "Fecha y hora", "Resultado", "Observación")]]
+        for paso, etiqueta in ETAPAS.items():
+            evento = eventos.get(paso, {})
+            resultado = "Registrada" if paso == "enviado" and evento else RESULTADOS.get(evento.get("state", "pendiente"), "—")
+            filas.append([_p(etiqueta), _p(evento.get("actor") or "—"), _p(_fecha(evento.get("at"))), _p(resultado), _p(evento.get("note") or "—")])
+        aprobacion = _tabla(filas, [3.8 * cm, 4.2 * cm, 2.9 * cm, 2.2 * cm, ancho - 13.1 * cm])
+
+        return [
+            Paragraph("1. Datos de la solicitud", _seccion),
+            datos,
+            Paragraph("2. Equipo solicitado", _seccion),
+            equipo_t,
+            Paragraph("3. Proceso de aprobación", _seccion),
+            aprobacion,
+            Paragraph("4. Constancia", _seccion),
+            Paragraph(
+                f"Se deja constancia de que la solicitud N.º {numero} fue revisada y aprobada por el docente responsable, el jefe de laboratorio "
+                f"y el técnico de laboratorio. El equipo se entrega para el uso indicado en el motivo y durante el periodo autorizado; "
+                f"el solicitante se compromete a devolverlo en las mismas condiciones en que lo recibió. Este documento se firma "
+                f"electrónicamente y su autenticidad puede comprobarse con el código QR o el folio indicado al pie de página.", _parrafo),
+        ]
+
+    return _armar(folio, url_verificacion, emitido, "Solicitud aprobada de préstamo", "SOLICITUD APROBADA DE PRÉSTAMO DE EQUIPO", secciones)
+
+
+# Actas de acciones sobre equipos: título, nombre del archivo y texto de la constancia.
+ACTAS = {
+    "mantenimiento": ("ACTA DE ENVÍO A MANTENIMIENTO", "Acta de envío a mantenimiento",
+                      "fueron retirados de uso y enviados a mantenimiento para su revisión técnica. Volverán a estar disponibles cuando el "
+                      "técnico de laboratorio registre la revisión correspondiente."),
+    "traslado": ("ACTA DE TRASLADO DE EQUIPOS", "Acta de traslado de equipos",
+                 "fueron trasladados a la ubicación y los puestos indicados en la columna «Queda»."),
+    "responsable": ("ACTA DE CAMBIO DE DOCENTE RESPONSABLE", "Acta de cambio de docente responsable",
+                    "quedan bajo la responsabilidad del docente indicado, quien responde por su custodia y buen uso desde esta fecha."),
+    "baja": ("INFORME DE BAJA DE EQUIPOS", "Informe de baja de equipos",
+             "fueron dados de baja del inventario de los laboratorios y retirados de sus puestos. Su historial se conserva en el sistema."),
+}
+ESTADOS = {"disponible": "Disponible", "prestado": "En préstamo", "mantenimiento": "En mantenimiento",
+           "fuera_servicio": "Fuera de servicio", "deshabilitado": "Dado de baja"}
+
+
+def _lugar(situacion: dict) -> str:
+    return f"{situacion['location']} · puesto {situacion['seat']}" if situacion.get("seat") else situacion.get("location") or "—"
+
+
+def _queda(accion: str, despues: dict) -> str:
+    if accion == "traslado":
+        return _lugar(despues)
+    if accion == "responsable":
+        return (despues.get("responsible") or {}).get("name") or "—"
+    return ESTADOS.get(despues["status"], despues["status"])
+
+
+def acta(movimiento: dict, folio: str, url_verificacion: str, emitido: datetime, rol_creador: str) -> tuple[bytes, list[Espacio]]:
+    """Acta de una acción sobre uno o varios equipos, con la tabla de equipos y dos espacios de firma."""
+    accion = movimiento["action"]
+    titulo, titulo_pdf, constancia = ACTAS[accion]
+    items = movimiento["items"]
+
+    def secciones(ancho):
+        filas = [
+            [_p("Acción", _celda_b), _p(titulo_pdf)],
+            [_p("Motivo", _celda_b), _p(movimiento["reason"])],
+            [_p("Realizada por", _celda_b), _p(f"{movimiento['actor']['name']} ({ROLES_VISIBLES.get(movimiento['actor']['role'], movimiento['actor']['role'])})")],
+            [_p("Fecha y hora", _celda_b), _p(_fecha(movimiento["at"]))],
+            [_p("Cantidad de equipos", _celda_b), _p(str(len(items)))],
+        ]
+        if movimiento.get("lab"):
+            filas.insert(2, [_p("Laboratorio de destino", _celda_b), _p(movimiento["lab"]["name"])])
+        if movimiento.get("responsible"):
+            filas.insert(2, [_p("Nuevo docente responsable", _celda_b), _p(movimiento["responsible"]["name"])])
+        datos = _tabla(filas, [4.6 * cm, ancho - 4.6 * cm], encabezado=False, etiquetas=True)
+
+        tabla = [[_p(t, _celda_b) for t in ("N.º", "Código", "Equipo", "Ubicación y puesto", "Docente responsable", "Queda")]]
+        for n, item in enumerate(items, start=1):
+            antes = item["before"]
+            tabla.append([_p(n), _p(item["code"]), _p(item["name"]), _p(_lugar(antes)),
+                          _p((antes.get("responsible") or {}).get("name") or "Sin responsable"), _p(_queda(accion, item["after"]))])
+        equipos = _tabla(tabla, [1 * cm, 2.2 * cm, 3.8 * cm, 3.6 * cm, 3.4 * cm, ancho - 14 * cm])
+        equipos.repeatRows = 1
+
+        return [
+            Paragraph("1. Datos del acta", _seccion),
+            datos,
+            Paragraph("2. Equipos", _seccion),
+            equipos,
+            Paragraph("3. Constancia", _seccion),
+            Paragraph(
+                f"Se deja constancia de que los {len(items)} equipo(s) detallados en la sección 2, con su código, ubicación y docente "
+                f"responsable, {constancia} Este documento se firma electrónicamente y su autenticidad puede comprobarse con el código QR "
+                f"o el folio indicado al pie de página.", _parrafo),
+        ]
+
+    etiquetas = [("elaborado", "Elaborado por", ROLES_VISIBLES.get(rol_creador, rol_creador)), ESPACIOS[1]]
+    return _armar(folio, url_verificacion, emitido, titulo_pdf, titulo, secciones, etiquetas)

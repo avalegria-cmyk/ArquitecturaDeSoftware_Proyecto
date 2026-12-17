@@ -57,9 +57,10 @@ async def verificar(folio: str, format: str | None = None):
         f"<tr><td>{escape(e.etiqueta)}</td><td>{escape(e.firmante_nombre or '—')}<br><small>{escape(e.titular_certificado or '')}</small></td>"
         f"<td>{_fecha(e.firmado)}</td><td>{'<span class=ok>Íntegra</span>' if integridad.get(e.nombre) else ('<span class=mal>Alterada</span>' if e.firmado else '<span class=pend>Sin firmar</span>')}</td></tr>"
         for e in documento.espacios)
+    referencia = "Solicitud de préstamo" if documento.tipo == "solicitud_prestamo" else "Acción registrada"
     cuerpo = f"""<h1>Verificación de documento</h1><p class="sub">Resultado de la consulta del folio {escape(documento.folio)}</p>
 <table><tr><th>Documento</th><td>{escape(documento.titulo)}</td></tr><tr><th>Folio</th><td>{escape(documento.folio)}</td></tr>
-<tr><th>Solicitud de préstamo</th><td>N.º {documento.reserva_id}</td></tr><tr><th>Fecha de emisión</th><td>{_fecha(documento.creado)}</td></tr>
+<tr><th>{referencia}</th><td>N.º {documento.referencia_id}</td></tr><tr><th>Fecha de emisión</th><td>{_fecha(documento.creado)}</td></tr>
 <tr><th>Estado</th><td>{estado}</td></tr><tr><th>Huella SHA-256 de la versión vigente</th><td><code>{documento.sha256}</code></td></tr></table>
 <h2>Firmas electrónicas</h2><table><tr><th style="width:auto">Espacio</th><th style="width:auto">Firmante</th><th style="width:auto">Fecha</th><th style="width:auto">Integridad</th></tr>{filas}</table>
 <p class="sub">Si el archivo que tiene en sus manos produce una huella SHA-256 distinta, no corresponde a la versión registrada en UniEquipos.</p>"""

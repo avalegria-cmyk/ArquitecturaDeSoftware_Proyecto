@@ -89,17 +89,28 @@ paths:
         '403': { $ref: '#/components/responses/Prohibido' }
     post:
       tags: [Documentos]
-      summary: Generar la solicitud aprobada de préstamo (solo técnico de laboratorio)
+      summary: Generar un documento firmable
+      description: |
+        - Con `reservationId`: solicitud aprobada de préstamo (solo el técnico de laboratorio).
+        - Con `movementId`: acta de una acción en lote de Catálogo (mantenimiento, traslado, cambio de
+          responsable o baja). La genera quien hizo la acción; firma a la izquierda y el jefe de laboratorio aprueba.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              required: [reservationId]
-              properties:
-                reservationId: { type: integer, minimum: 1 }
-            example: { reservationId: 12 }
+              oneOf:
+                - type: object
+                  required: [reservationId]
+                  properties:
+                    reservationId: { type: integer, minimum: 1 }
+                - type: object
+                  required: [movementId]
+                  properties:
+                    movementId: { type: integer, minimum: 1 }
+            examples:
+              solicitud: { value: { reservationId: 12 } }
+              acta: { value: { movementId: 4 } }
       responses:
         '201':
           description: Documento generado con sus espacios de firma vacíos
@@ -114,6 +125,32 @@ paths:
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { $ref: '#/components/responses/Conflicto' }
         '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/documents/movements:
+    get:
+      tags: [Documentos]
+      summary: Acciones en lote del usuario que todavía no tienen acta
+      responses:
+        '200':
+          description: Acciones sin acta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  movements:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        action: { type: string, enum: [mantenimiento, traslado, responsable, baja] }
+                        reason: { type: string }
+                        at: { type: string, format: date-time }
+                        equipment: { type: string, description: Códigos separados por coma }
+                        count: { type: integer }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
         '503': { $ref: '#/components/responses/NoDisponible' }
   /api/v1/documents/requests:
     get:
@@ -293,9 +330,10 @@ components:
       properties:
         id: { type: integer }
         folio: { type: string, example: SAP-2026-00001 }
-        type: { type: string, example: solicitud_prestamo }
+        type: { type: string, enum: [solicitud_prestamo, acta_mantenimiento, acta_traslado, acta_responsable, informe_baja] }
         title: { type: string }
-        reservationId: { type: integer }
+        reservationId: { type: [integer, 'null'], description: Solo en la solicitud de préstamo }
+        movementId: { type: [integer, 'null'], description: Solo en las actas }
         status: { type: string, enum: [pendiente, firmado] }
         sha256: { type: string }
         createdBy: { type: object, properties: { id: { type: integer }, name: { type: string } } }

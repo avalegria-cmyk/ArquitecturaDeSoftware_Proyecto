@@ -140,6 +140,7 @@ services:
       DOCUMENTOS_CLAVE: ${DOCUMENTOS_CLAVE}
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8088}
       RESERVAS_URL: http://reservas:3003
+      CATALOGO_URL: http://catalogo:3002
     depends_on:
       postgres-bases:
         condition: service_completed_successfully

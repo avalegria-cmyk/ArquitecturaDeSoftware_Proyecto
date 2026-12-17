@@ -31,7 +31,9 @@ class Documento(Base):
     id = Column(Integer, primary_key=True)
     folio = Column(String(30), unique=True)
     tipo = Column(String(40), nullable=False)
-    reserva_id = Column(Integer, nullable=False)
+    # Solicitud de préstamo: id de la reserva. Acta: id del movimiento en Catálogo.
+    # (La columna conserva su nombre original para no migrar la base.)
+    referencia_id = Column("reserva_id", Integer, nullable=False)
     titulo = Column(String(200), nullable=False)
     estado = Column(String(20), nullable=False, default="pendiente")  # pendiente | firmado
     pdf = Column(LargeBinary, nullable=False)

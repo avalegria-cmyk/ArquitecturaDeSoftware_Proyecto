@@ -1,6 +1,7 @@
 """Reglas de los documentos firmables.
 
 - Solo el técnico de laboratorio genera la «Solicitud aprobada de préstamo» de una reserva aceptada.
+- El acta de una acción en lote (mantenimiento, traslado, responsable, baja) la genera quien hizo la acción.
 - Espacio izquierdo («elaborado»): lo firma quien generó el documento.
 - Espacio derecho («aprobado»): lo firma el jefe de laboratorio, después del técnico.
 - Si la contraseña no coincide con la firma guardada, no se firma nada.
@@ -18,7 +19,16 @@ from services import certificados, firmar, intentos, pdf
 
 TIPO_SOLICITUD = "solicitud_prestamo"
 ROL_ESPACIO = {"elaborado": "encargado", "aprobado": "administrador"}
-MOTIVO = {"elaborado": "Elaboración de la solicitud aprobada de préstamo", "aprobado": "Aprobación del jefe de laboratorio"}
+# Tipo de documento de cada acta y prefijo de su folio.
+ACTAS = {"mantenimiento": ("acta_mantenimiento", "AMT"), "traslado": ("acta_traslado", "ATR"),
+         "responsable": ("acta_responsable", "ACR"), "baja": ("informe_baja", "IBJ")}
+TIPOS_ACTA = {tipo for tipo, _ in ACTAS.values()}
+
+
+def motivo(documento: Documento, espacio: str) -> str:
+    if espacio == "aprobado":
+        return "Aprobación del jefe de laboratorio"
+    return "Elaboración de la solicitud aprobada de préstamo" if documento.tipo == TIPO_SOLICITUD else f"Elaboración: {documento.titulo}"
 
 
 def url_verificacion(folio: str) -> str:
@@ -53,7 +63,8 @@ def publico(documento: Documento, usuario: Usuario | None = None) -> dict:
     } for e in documento.espacios]
     return {
         "id": documento.id, "folio": documento.folio, "type": documento.tipo, "title": documento.titulo,
-        "reservationId": documento.reserva_id, "status": documento.estado, "sha256": documento.sha256,
+        "reservationId": documento.referencia_id if documento.tipo == TIPO_SOLICITUD else None,
+        "movementId": documento.referencia_id if documento.tipo in TIPOS_ACTA else None, "status": documento.estado, "sha256": documento.sha256,
         "createdBy": {"id": documento.creado_por_id, "name": documento.creado_por_nombre},
         "createdAt": iso(documento.creado), "updatedAt": iso(documento.actualizado),
         "verificationUrl": url_verificacion(documento.folio), "spaces": espacios,
@@ -63,10 +74,10 @@ def publico(documento: Documento, usuario: Usuario | None = None) -> dict:
 
 def crear_solicitud(usuario: Usuario, reserva: dict) -> Documento:
     with SessionLocal() as db:
-        if db.query(Documento).filter_by(tipo=TIPO_SOLICITUD, reserva_id=reserva["id"]).first():
+        if db.query(Documento).filter_by(tipo=TIPO_SOLICITUD, referencia_id=reserva["id"]).first():
             raise HTTPException(409, "Esta solicitud ya tiene su documento generado.")
         ahora = datetime.now(timezone.utc)
-        documento = Documento(tipo=TIPO_SOLICITUD, reserva_id=reserva["id"], titulo="Solicitud aprobada de préstamo de equipo",
+        documento = Documento(tipo=TIPO_SOLICITUD, referencia_id=reserva["id"], titulo="Solicitud aprobada de préstamo de equipo",
                               pdf=b"", sha256="", creado_por_id=usuario.id, creado_por_nombre=usuario.name, creado=ahora, actualizado=ahora)
         db.add(documento)
         db.flush()  # obtiene el id para el folio correlativo
@@ -78,6 +89,33 @@ def crear_solicitud(usuario: Usuario, reserva: dict) -> Documento:
         for orden, (espacio, (_, accion, rol_visible)) in enumerate(zip(espacios, pdf.ESPACIOS), start=1):
             documento.espacios.append(EspacioFirma(
                 nombre=espacio.nombre, etiqueta=f"{accion}: {rol_visible}", rol=ROL_ESPACIO[espacio.nombre], orden=orden,
+                pagina=espacio.pagina, x1=espacio.caja[0], y1=espacio.caja[1], x2=espacio.caja[2], y2=espacio.caja[3]))
+        db.commit()
+        return documento
+
+
+def crear_acta(usuario: Usuario, movimiento: dict) -> Documento:
+    """Acta de una acción en lote. Firma a la izquierda quien la hizo y a la derecha el jefe de laboratorio."""
+    tipo, prefijo = ACTAS[movimiento["action"]]
+    with SessionLocal() as db:
+        if db.query(Documento).filter_by(tipo=tipo, referencia_id=movimiento["id"]).first():
+            raise HTTPException(409, "Esta acción ya tiene su acta generada.")
+        ahora = datetime.now(timezone.utc)
+        documento = Documento(tipo=tipo, referencia_id=movimiento["id"], titulo=pdf.ACTAS[movimiento["action"]][1],
+                              pdf=b"", sha256="", creado_por_id=usuario.id, creado_por_nombre=usuario.name, creado=ahora, actualizado=ahora)
+        db.add(documento)
+        db.flush()
+        documento.folio = f"{prefijo}-{ahora:%Y}-{documento.id:05d}"
+        contenido, espacios = pdf.acta(movimiento, documento.folio, url_verificacion(documento.folio), ahora, usuario.role)
+        contenido = firmar.con_campos(contenido, espacios)
+        documento.pdf = contenido
+        documento.sha256 = hashlib.sha256(contenido).hexdigest()
+        etiquetas = {"elaborado": ("Elaborado por", ROLES.get(usuario.role, usuario.role), usuario.role),
+                     "aprobado": ("Aprobado por", "Jefe de laboratorio", "administrador")}
+        for orden, espacio in enumerate(espacios, start=1):
+            accion, rol_visible, rol = etiquetas[espacio.nombre]
+            documento.espacios.append(EspacioFirma(
+                nombre=espacio.nombre, etiqueta=f"{accion}: {rol_visible}", rol=rol, orden=orden,
                 pagina=espacio.pagina, x1=espacio.caja[0], y1=espacio.caja[1], x2=espacio.caja[2], y2=espacio.caja[3]))
         db.commit()
         return documento
@@ -98,7 +136,7 @@ def firmar_espacio(documento_id: int, nombre: str, usuario: Usuario, contrasena:
             raise HTTPException(409, "Ese espacio ya está firmado.")
         if not puede_firmar(documento, espacio, usuario):
             if any(e.firmado is None for e in documento.espacios if e.orden < espacio.orden):
-                raise HTTPException(409, "Primero debe firmar el técnico de laboratorio que elaboró el documento.")
+                raise HTTPException(409, "Primero debe firmar quien elaboró el documento.")
             raise HTTPException(403, "Este espacio de firma le corresponde a otra persona.")
         guardada = db.get(FirmaUsuario, usuario.id)
         if guardada is None:
@@ -106,7 +144,7 @@ def firmar_espacio(documento_id: int, nombre: str, usuario: Usuario, contrasena:
         p12 = certificados.descifrar(guardada.contenido, usuario.id)
         try:
             info = certificados.validar(p12, contrasena)
-            firmado = firmar.firmar(documento.pdf, espacio.nombre, p12, contrasena, url_verificacion(documento.folio), MOTIVO[espacio.nombre])
+            firmado = firmar.firmar(documento.pdf, espacio.nombre, p12, contrasena, url_verificacion(documento.folio), motivo(documento, espacio.nombre))
         except certificados.FirmaInvalida as error:
             intentos.fallo(usuario.id)
             raise HTTPException(422, str(error))
