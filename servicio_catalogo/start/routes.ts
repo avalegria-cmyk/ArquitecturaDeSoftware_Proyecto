@@ -3,6 +3,7 @@ import { middleware } from '#start/kernel'
 
 const EquiposController = () => import('#controllers/equipos_controller')
 const InternoController = () => import('#controllers/interno_controller')
+const LaboratoriosController = () => import('#controllers/laboratorios_controller')
 
 router.get('/health', () => ({ status: 'ok', service: 'catalogo' }))
 
@@ -16,9 +17,19 @@ router
     // Baja lógica: el equipo queda "deshabilitado" y su historial se conserva.
     router.delete('/equipment/:id', [EquiposController, 'disable'])
     router.get('/equipment-images/:id', [EquiposController, 'image'])
+    router.get('/equipment/teachers', [EquiposController, 'teachers'])
+    // Laboratorios: tarjetas, cuadrícula tipo butacas y puesto de cada equipo.
+    router.get('/labs', [LaboratoriosController, 'index'])
+    router.post('/labs', [LaboratoriosController, 'store'])
+    router.get('/labs/:id', [LaboratoriosController, 'show'])
+    router.put('/labs/:id', [LaboratoriosController, 'update'])
+    router.delete('/labs/:id', [LaboratoriosController, 'destroy'])
+    router.put('/labs/:id/seats', [LaboratoriosController, 'place'])
+    router.delete('/labs/:id/seats/:equipmentId', [LaboratoriosController, 'unplace'])
   })
   .prefix('/api/v1')
   .where('id', /^[1-9][0-9]*$/)
+  .where('equipmentId', /^[1-9][0-9]*$/)
   .use([middleware.interno(), middleware.usuario()])
 
 // Rutas internas: las usan Reservas, Préstamos, Mantenimiento y Reportes.

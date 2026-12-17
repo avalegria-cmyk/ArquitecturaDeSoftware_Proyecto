@@ -34,7 +34,12 @@ function abrirCanal(): Promise<Channel> {
 /** Publica `accion` (por ejemplo equipment.updated:4). La clave de ruteo es la parte antes de ":". */
 export function publicar(accion: string, userId: number | null) {
   if (!env.get('RABBITMQ_URL')) return
-  const evento = { userId, action: accion, service: 'catalogo', at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') }
+  const evento = {
+    userId,
+    action: accion,
+    service: 'catalogo',
+    at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  }
   abrirCanal()
     .then((c) =>
       c.publish(EXCHANGE, accion.split(':')[0], Buffer.from(JSON.stringify(evento)), {
@@ -43,5 +48,7 @@ export function publicar(accion: string, userId: number | null) {
         appId: 'catalogo',
       })
     )
-    .catch((error) => logger.warn({ evento }, `Evento pendiente, RabbitMQ no disponible: ${error.message}`))
+    .catch((error) =>
+      logger.warn({ evento }, `Evento pendiente, RabbitMQ no disponible: ${error.message}`)
+    )
 }

@@ -14,6 +14,8 @@ servers:
   - url: http://localhost:3000
     description: API Gateway directo
 tags:
+  - name: Laboratorios
+    description: Localidades con su cuadrícula tipo butacas y el puesto de cada equipo.
   - name: Equipos
 security:
   - cookieSesion: []
@@ -114,6 +116,155 @@ paths:
               schema: { type: string, format: binary }
         '401': { $ref: '#/components/responses/NoAutorizado' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
+  /api/v1/equipment/teachers:
+    get:
+      tags: [Equipos]
+      summary: Docentes que pueden ser responsables de un equipo
+      responses:
+        '200':
+          description: Docentes activos (desde Identidad)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  teachers: { type: array, items: { $ref: '#/components/schemas/Responsable' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '503': { description: Identidad no responde }
+  /api/v1/labs:
+    get:
+      tags: [Laboratorios]
+      summary: Laboratorios (tarjetas) con el resumen de sus equipos
+      responses:
+        '200':
+          description: Laboratorios
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  labs:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Laboratorio'
+                        - type: object
+                          properties:
+                            seats: { type: integer, description: Filas × columnas }
+                            equipment:
+                              type: object
+                              properties:
+                                total: { type: integer }
+                                byStatus: { type: object, additionalProperties: { type: integer } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+    post:
+      tags: [Laboratorios]
+      summary: Crear un laboratorio (jefe o técnico)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LaboratorioNuevo' }
+      responses:
+        '201':
+          description: Laboratorio creado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lab: { $ref: '#/components/schemas/Laboratorio' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /api/v1/labs/{id}:
+    parameters:
+      - $ref: '#/components/parameters/IdLaboratorio'
+    get:
+      tags: [Laboratorios]
+      summary: Cuadrícula del laboratorio con el equipo de cada puesto
+      responses:
+        '200':
+          description: Laboratorio, equipos ubicados y equipos sin puesto
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  lab: { $ref: '#/components/schemas/Laboratorio' }
+                  equipment:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: '#/components/schemas/Equipo'
+                        - type: object
+                          properties:
+                            seatName: { type: string, example: B4 }
+                  unassigned: { type: array, items: { $ref: '#/components/schemas/Equipo' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    put:
+      tags: [Laboratorios]
+      summary: Modificar datos o tamaño (sin dejar equipos fuera de la cuadrícula)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LaboratorioNuevo' }
+      responses:
+        '200': { $ref: '#/components/responses/Mensaje' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+    delete:
+      tags: [Laboratorios]
+      summary: Eliminar un laboratorio vacío
+      responses:
+        '200': { $ref: '#/components/responses/Mensaje' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+  /api/v1/labs/{id}/seats:
+    parameters:
+      - $ref: '#/components/parameters/IdLaboratorio'
+    put:
+      tags: [Laboratorios]
+      summary: Colocar un equipo en un puesto libre (o cambiarlo de puesto o de laboratorio)
+      description: La ubicación del equipo pasa a ser el nombre del laboratorio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [equipmentId, row, column]
+              properties:
+                equipmentId: { type: integer, minimum: 1 }
+                row: { type: integer, minimum: 1, description: 'Fila (1 = A)' }
+                column: { type: integer, minimum: 1 }
+      responses:
+        '200': { $ref: '#/components/responses/Mensaje' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /api/v1/labs/{id}/seats/{equipmentId}:
+    parameters:
+      - $ref: '#/components/parameters/IdLaboratorio'
+      - name: equipmentId
+        in: path
+        required: true
+        schema: { type: integer, minimum: 1 }
+    delete:
+      tags: [Laboratorios]
+      summary: Liberar el puesto de un equipo
+      responses:
+        '200': { $ref: '#/components/responses/Mensaje' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
 components:
   securitySchemes:
     cookieSesion:
@@ -121,6 +272,11 @@ components:
       in: cookie
       name: uni_session
   parameters:
+    IdLaboratorio:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
     IdEquipo:
       name: id
       in: path
@@ -141,6 +297,15 @@ components:
         location: { type: string, example: Soporte técnico }
         description: { type: string }
         entryDate: { type: [string, 'null'], format: date, description: Fecha de ingreso a la universidad (base de las horas de uso) }
+        responsible: { oneOf: [{ $ref: '#/components/schemas/Responsable' }, { type: 'null' }] }
+        labId: { type: [integer, 'null'] }
+        seat:
+          oneOf:
+            - type: object
+              properties:
+                row: { type: integer }
+                column: { type: integer }
+            - type: 'null'
         images:
           type: array
           items:
@@ -155,7 +320,7 @@ components:
       items: { type: string, format: byte }
     EquipoNuevo:
       type: object
-      required: [name, category, status, location, description, entryDate]
+      required: [name, category, status, location, description, entryDate, responsibleId]
       properties:
         name: { type: string, maxLength: 120, example: Proyector Epson }
         category: { type: string, maxLength: 60, example: Proyectores }
@@ -163,6 +328,7 @@ components:
         location: { type: string, maxLength: 120, example: Laboratorio 1 }
         description: { type: string, maxLength: 2000, example: Proyector con cable HDMI }
         entryDate: { type: string, format: date, example: '2026-03-02', description: No puede ser posterior a hoy }
+        responsibleId: { type: integer, description: Id del docente responsable (ver /api/v1/equipment/teachers) }
         photos: { $ref: '#/components/schemas/Fotos' }
     EquipoEdicion:
       type: object
@@ -174,11 +340,35 @@ components:
         location: { type: string, maxLength: 120 }
         description: { type: string, maxLength: 2000 }
         entryDate: { type: string, format: date, description: Opcional; si no se envía se conserva }
+        responsibleId: { type: integer, description: Opcional; cambia el docente responsable }
         photos: { $ref: '#/components/schemas/Fotos' }
         removeImageIds:
           type: array
           maxItems: 5
           items: { type: integer, minimum: 1 }
+    Responsable:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+    Laboratorio:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string, example: Laboratorio 6 }
+        building: { type: string, example: Bloque B, segundo piso }
+        rows: { type: integer, example: 4 }
+        columns: { type: integer, example: 6 }
+        description: { type: string }
+    LaboratorioNuevo:
+      type: object
+      required: [name, rows, columns]
+      properties:
+        name: { type: string, maxLength: 80 }
+        building: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 500 }
+        rows: { type: integer, minimum: 1, maximum: 15 }
+        columns: { type: integer, minimum: 1, maximum: 15 }
     Error:
       type: object
       properties:

@@ -12,6 +12,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   MONGO_URL: Env.schema.string(),
   // Clave compartida con el gateway y los otros microservicios
   INTERNAL_TOKEN: Env.schema.secret(),
+  // Identidad: lista de docentes para el responsable de cada equipo
+  IDENTIDAD_URL: Env.schema.string.optional(),
   // Broker de mensajes para publicar eventos (opcional en pruebas)
   RABBITMQ_URL: Env.schema.string.optional(),
 })
