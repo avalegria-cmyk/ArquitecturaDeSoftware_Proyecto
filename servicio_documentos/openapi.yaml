@@ -53,6 +53,7 @@ paths:
               properties:
                 file: { type: string, format: binary, description: Archivo .p12 o .pfx (máximo 64 KB) }
                 password: { type: string, format: password }
+                visible: { type: boolean, default: true, description: Mostrar el sello de la firma en el recuadro }
       responses:
         '200':
           description: Firma cargada
@@ -216,8 +217,9 @@ paths:
       tags: [Documentos]
       summary: Firmar en un espacio del documento
       description: |
-        `elaborado` lo firma el técnico que generó el documento; `aprobado`, el jefe de laboratorio y solo
-        después del técnico. La contraseña se usa en memoria y nunca se guarda. Después de 5 contraseñas
+        `elaborado` lo firma quien generó el documento; `aprobado`, el jefe de laboratorio y solo
+        después. Con `visible: false` el PDF queda firmado (PAdES) y verificable, pero el recuadro no muestra
+        el sello con el QR. La contraseña se usa en memoria y nunca se guarda. Después de 5 contraseñas
         incorrectas en 10 minutos se bloquea la firma por 10 minutos (429).
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
@@ -324,6 +326,7 @@ components:
         signedBy: { type: [string, 'null'] }
         certificateHolder: { type: [string, 'null'] }
         signedAt: { type: [string, 'null'], format: date-time }
+        visible: { type: [boolean, 'null'], description: El sello se ve en el PDF (null si aún no se firma) }
         canSign: { type: boolean, description: El usuario actual puede firmar en este espacio ahora }
     Documento:
       type: object

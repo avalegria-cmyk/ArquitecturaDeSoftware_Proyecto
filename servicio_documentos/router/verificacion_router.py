@@ -54,7 +54,7 @@ async def verificar(folio: str, format: str | None = None):
                                 "intact": integridad.get(e.nombre)} for e in documento.espacios]})
     estado = "<span class='ok'>Firmado por todos los responsables</span>" if documento.estado == "firmado" else "<span class='pend'>Pendiente de firmas</span>"
     filas = "".join(
-        f"<tr><td>{escape(e.etiqueta)}</td><td>{escape(e.firmante_nombre or '—')}<br><small>{escape(e.titular_certificado or '')}</small></td>"
+        f"<tr><td>{escape(e.etiqueta)}</td><td>{escape(e.firmante_nombre or '—')}<br><small>{escape(e.titular_certificado or '')}{' · firma sin sello visible' if e.visible is False else ''}</small></td>"
         f"<td>{_fecha(e.firmado)}</td><td>{'<span class=ok>Íntegra</span>' if integridad.get(e.nombre) else ('<span class=mal>Alterada</span>' if e.firmado else '<span class=pend>Sin firmar</span>')}</td></tr>"
         for e in documento.espacios)
     referencia = "Solicitud de préstamo" if documento.tipo == "solicitud_prestamo" else "Acción registrada"

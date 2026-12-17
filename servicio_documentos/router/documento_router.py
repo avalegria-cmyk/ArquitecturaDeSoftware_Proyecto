@@ -109,8 +109,11 @@ async def firmar(documento_id: int, datos: dict = Body(...), usuario: Usuario = 
     _gestor(usuario)
     espacio = datos.get("space")
     contrasena = datos.get("password")
+    visible = datos.get("visible", True)
     if not isinstance(espacio, str) or not isinstance(contrasena, str) or not contrasena:
         raise HTTPException(422, "Selecciona el espacio e ingresa la contraseña de tu firma.")
-    documento = await asyncio.to_thread(documentos.firmar_espacio, documento_id, espacio, usuario, contrasena)
+    if not isinstance(visible, bool):
+        raise HTTPException(422, "Indica si la firma se muestra o no en el documento.")
+    documento = await asyncio.to_thread(documentos.firmar_espacio, documento_id, espacio, usuario, contrasena, visible)
     await publicar(f"document.signed:{documento.id}:{espacio}", usuario.id)
     return {"document": documentos.publico(documento, usuario), "message": "Documento firmado electrónicamente."}

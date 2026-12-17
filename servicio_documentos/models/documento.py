@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, LargeBinary, String, UniqueConstraint
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, LargeBinary, String, UniqueConstraint
 from sqlalchemy.orm import relationship
 
 from config.database import Base
@@ -67,5 +67,7 @@ class EspacioFirma(Base):
     titular_certificado = Column(String(200))
     serie_certificado = Column(String(80))
     firmado = Column(DateTime(timezone=True))
+    # Firma visible (sello con QR en el recuadro) u oculta (firmada y verificable, sin sello dibujado).
+    visible = Column(Boolean)
 
     __table_args__ = (UniqueConstraint("documento_id", "nombre", name="uq_espacio_documento"),)

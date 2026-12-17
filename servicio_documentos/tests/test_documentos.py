@@ -199,3 +199,41 @@ def test_pdf_del_acta_lista_equipos_con_ubicacion_y_responsable():
     for esperado in (b"ACTA DE TRASLADO", b"LAP-001", b"Kevin Chuquitarco", b"A1", b"Laboratorio 6", b"B2", b"Reorganizaci", b"cnico de laboratorio"):
         assert esperado in texto, esperado
     assert [e.nombre for e in espacios] == ["elaborado", "aprobado"]
+
+
+def _apariencia(pdf: bytes, campo: str) -> bytes:
+    """Contenido dibujado en el recuadro de un campo de firma."""
+    from io import BytesIO
+
+    from pyhanko.pdf_utils.reader import PdfFileReader
+
+    lector = PdfFileReader(BytesIO(pdf))
+    campo_pdf = next(f.get_object() for f in lector.root["/AcroForm"]["/Fields"] if f.get_object()["/T"] == campo)
+    normal = campo_pdf["/AP"]["/N"].get_object()
+
+    def contenido(x):
+        datos = x.data
+        for recurso in x.get("/Resources", {}).get("/XObject", {}).values():
+            datos += contenido(recurso.get_object())
+        return datos
+
+    return contenido(normal)
+
+
+def test_firma_oculta_queda_firmada_y_verificable_sin_sello(cliente, ca):
+    cargar(cliente, TECNICO, g.p12("TECNICO DEMO", "1700000001", *ca))
+    cargar(cliente, JEFE, g.p12("JEFE DEMO", "1700000002", *ca))
+    doc = cliente.post("/api/v1/documents", headers=TECNICO, json={"reservationId": 7}).json()["document"]
+    url = f"/api/v1/documents/{doc['id']}/signatures"
+    assert cliente.post(url, headers=TECNICO, json={"space": "elaborado", "password": CLAVE, "visible": "no"}).status_code == 422
+    r = cliente.post(url, headers=TECNICO, json={"space": "elaborado", "password": CLAVE, "visible": False})
+    assert r.status_code == 200 and r.json()["document"]["spaces"][0]["visible"] is False
+    r = cliente.post(url, headers=JEFE, json={"space": "aprobado", "password": CLAVE})
+    assert r.json()["document"]["spaces"][1]["visible"] is True and r.json()["document"]["status"] == "firmado"
+
+    pdf = cliente.get(f"/api/v1/documents/{doc['id']}/pdf", headers=JEFE).content
+    oculto, visible = _apariencia(pdf, "elaborado"), _apariencia(pdf, "aprobado")
+    # El sello visible dibuja el QR (muchos rectángulos) y el texto; el oculto, nada de eso.
+    assert visible.count(b" re") > 50 and oculto.count(b" re") < 5 and b"Tj" not in oculto.replace(b"( ) Tj", b"")
+    verif = cliente.get(f"/api/v1/verification/{doc['folio']}?format=json").json()
+    assert all(s["intact"] for s in verif["signatures"])

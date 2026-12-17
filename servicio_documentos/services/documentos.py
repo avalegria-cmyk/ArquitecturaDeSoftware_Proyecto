@@ -59,6 +59,7 @@ def publico(documento: Documento, usuario: Usuario | None = None) -> dict:
         "name": e.nombre, "label": e.etiqueta, "role": e.rol, "roleLabel": ROLES.get(e.rol, e.rol), "order": e.orden,
         "page": e.pagina, "box": [e.x1, e.y1, e.x2, e.y2],
         "signedBy": e.firmante_nombre, "certificateHolder": e.titular_certificado, "signedAt": iso(e.firmado),
+        "visible": (e.visible is not False) if e.firmado is not None else None,
         "canSign": bool(usuario and puede_firmar(documento, e, usuario)),
     } for e in documento.espacios]
     return {
@@ -121,7 +122,7 @@ def crear_acta(usuario: Usuario, movimiento: dict) -> Documento:
         return documento
 
 
-def firmar_espacio(documento_id: int, nombre: str, usuario: Usuario, contrasena: str) -> Documento:
+def firmar_espacio(documento_id: int, nombre: str, usuario: Usuario, contrasena: str, visible: bool = True) -> Documento:
     if intentos.bloqueado(usuario.id):
         raise HTTPException(429, "Demasiados intentos con una contraseña incorrecta. Espera unos minutos y vuelve a intentar.")
     with SessionLocal() as db:
@@ -144,7 +145,7 @@ def firmar_espacio(documento_id: int, nombre: str, usuario: Usuario, contrasena:
         p12 = certificados.descifrar(guardada.contenido, usuario.id)
         try:
             info = certificados.validar(p12, contrasena)
-            firmado = firmar.firmar(documento.pdf, espacio.nombre, p12, contrasena, url_verificacion(documento.folio), motivo(documento, espacio.nombre))
+            firmado = firmar.firmar(documento.pdf, espacio.nombre, p12, contrasena, url_verificacion(documento.folio), motivo(documento, espacio.nombre), visible=visible)
         except certificados.FirmaInvalida as error:
             intentos.fallo(usuario.id)
             raise HTTPException(422, str(error))
@@ -158,6 +159,7 @@ def firmar_espacio(documento_id: int, nombre: str, usuario: Usuario, contrasena:
         espacio.titular_certificado = info.titular
         espacio.serie_certificado = info.serie
         espacio.firmado = ahora
+        espacio.visible = visible
         if all(e.firmado is not None for e in documento.espacios):
             documento.estado = "firmado"
         db.commit()
