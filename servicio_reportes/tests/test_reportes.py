@@ -73,3 +73,27 @@ def test_historial_une_los_servicios_en_una_linea_de_tiempo():
     assert h["events"][0]["actor"] == "Ana (Estudiante)"
     assert h["events"][3]["document"]["folio"] == "SAP-2026-00001" and "docente Kevin" in h["events"][3]["detail"]
     assert h["summary"]["pendingDamageReports"] == 1
+
+
+def test_estadisticas_suman_horas_prestamos_y_vida_util():
+    from datetime import datetime, timezone
+
+    from services.estadisticas import componer as estadisticas
+
+    ahora = datetime(2026, 12, 17, 18, 0, tzinfo=timezone.utc)
+    equipos = [dict(EQUIPOS[0], entryDate="2021-01-04"), {"id": 2, "code": "PRO-001", "name": "Proyector", "category": "Proyectores",
+                                                          "status": "mantenimiento", "location": "Lab", "entryDate": "2026-12-01"}]
+    prestamos = PRESTAMOS + [{"id": 8, "equipmentId": 2, "reservationId": 4, "startedAt": "2026-12-10T15:00:00Z",
+                              "returnedAt": "2026-12-10T17:30:00Z"},
+                             {"id": 9, "equipmentId": 99, "reservationId": 5, "startedAt": "2026-12-10T15:00:00Z", "returnedAt": None}]
+    danos = [{"id": 1, "equipment": {"id": 2}, "status": "pendiente"}]
+    e = estadisticas(equipos, prestamos, [], danos, ahora)
+
+    assert e["totals"]["equipment"] == 2 and e["totals"]["loans"] == 2  # el préstamo del equipo 99 no cuenta
+    assert e["totals"]["pendingDamageReports"] == 1
+    assert e["byLife"]["cumplida"] == 1 and e["byLife"]["vigente"] == 1  # ingresó hace casi 6 años
+    assert e["byStatus"]["mantenimiento"] == 1
+    assert [m["month"] for m in e["monthlyLoans"]][-1] == "2026-12" and len(e["monthlyLoans"]) == 6
+    diciembre = e["monthlyLoans"][-1]
+    assert diciembre["loans"] == 1 and diciembre["hours"] == 2.5
+    assert e["equipment"][1]["loanHours"] == 2.5

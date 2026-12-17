@@ -41,6 +41,16 @@ async def reservas(cliente, ids: list[int]):
 
 
 
+async def equipos_de_laboratorio(cliente, lab_id: int):
+    return await _get(cliente, f"{_url('CATALOGO_URL', 'http://catalogo:3002')}/internal/equipment", "catálogo", "equipment",
+                      {"labId": str(lab_id)})
+
+
+async def todos_los_danos(cliente):
+    return await _get(cliente, f"{_url('MANTENIMIENTO_URL', 'http://mantenimiento:3005')}/internal/damage-reports", "mantenimiento",
+                      "reports")
+
+
 async def movimientos(cliente, equipment_id: int):
     return await _get(cliente, f"{_url('CATALOGO_URL', 'http://catalogo:3002')}/internal/movements", "catálogo", "movements",
                       {"equipmentId": str(equipment_id)})

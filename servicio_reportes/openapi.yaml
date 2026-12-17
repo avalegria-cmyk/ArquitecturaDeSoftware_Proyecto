@@ -77,6 +77,57 @@ paths:
         '403': { $ref: '#/components/responses/Prohibido' }
         '422': { $ref: '#/components/responses/Invalido' }
         '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/reports/stats:
+    get:
+      tags: [Reportes]
+      summary: Estadísticas de uno o varios equipos, o de un laboratorio (Dashboard)
+      description: |
+        Sin filtros: todos los equipos activos. Con `equipmentIds`: los equipos elegidos. Con `labId`: los equipos
+        de ese laboratorio. Incluye horas de uso y vida útil, préstamos y sus horas, revisiones, reportes de daño y los
+        préstamos de los últimos 6 meses.
+      parameters:
+        - { name: equipmentIds, in: query, schema: { type: string, example: '1,2,5' } }
+        - { name: labId, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Estadísticas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totals:
+                    type: object
+                    properties:
+                      equipment: { type: integer }
+                      totalHours: { type: number }
+                      loanHours: { type: number }
+                      loans: { type: integer }
+                      activeLoans: { type: integer }
+                      reviews: { type: integer }
+                      damageReports: { type: integer }
+                      pendingDamageReports: { type: integer }
+                      averagePercentUsed: { type: [number, 'null'] }
+                  byStatus: { type: object, additionalProperties: { type: integer } }
+                  byLife:
+                    type: object
+                    properties:
+                      vigente: { type: integer }
+                      por_cumplir: { type: integer }
+                      cumplida: { type: integer }
+                  monthlyLoans:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        month: { type: string, example: 2026-12 }
+                        loans: { type: integer }
+                        hours: { type: number }
+                  equipment: { type: array, items: { type: object } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
   /api/v1/reports/equipment/{id}/history:
     get:
       tags: [Reportes]
