@@ -51,7 +51,7 @@ La primera construcción tarda varios minutos. Para comprobar que todo arrancó,
    Crea `firmas_prueba/tecnico.p12`, `jefe.p12` y `docente.p12`. La contraseña de las tres es `Prueba2026!`. Son de una CA de pruebas y no sirven fuera del proyecto; la carpeta no se sube a Git.
 2. En Postman, importa `docs/postman/UniEquipos-Microservicios.postman_collection.json`. En **Settings → General → Working directory** elige la carpeta `PROGRAMAu2` para que Postman encuentre los `.p12`.
 3. Abre la colección y elige **Run collection**. Ejecuta todas las carpetas en orden (0 a 9).
-4. Resultado esperado: 80 peticiones y 118 verificaciones en verde.
+4. Resultado esperado: 90 peticiones y 134 verificaciones en verde.
 
 También puedes probar cada ruta desde **Swagger UI** en [localhost:8088/docs](http://localhost:8088/docs/): elige el servicio arriba a la derecha, inicia sesión con `POST /api/v1/auth/session` (*Try it out → Execute*) y luego prueba las demás rutas. Comprueba también que una ruta sin versión, como `/api/equipment`, responda **410**.
 
@@ -98,6 +98,13 @@ Abre [localhost:8088](http://localhost:8088). Las cuentas están en el README.
 | 23 | Técnico | Hacer clic en varios equipos | Quedan marcados y abajo aparece la barra con la cantidad y sus códigos |
 | 24 | Técnico | Reducir el laboratorio a menos filas de las que están ocupadas | Mensaje que pide mover primero los equipos |
 | 25 | Estudiante o docente | Abrir **Laboratorios** | Ve las tarjetas y la cuadrícula, pero no puede modificar nada |
+| 26 | Técnico | Seleccionar dos equipos → **Trasladar** → elegir otro laboratorio y escribir el motivo | Los equipos pasan a los primeros puestos libres del destino y aparece el aviso del acta ATR-… generada |
+| 27 | Técnico | **Documentos** → abrir el acta | El PDF lista cada equipo con su ubicación y puesto, su docente responsable y dónde queda; tiene dos espacios de firma |
+| 28 | Técnico y jefe | Firmar el acta: primero el técnico (izquierda), después el jefe (derecha) | El acta queda «Firmada» y la verificación por QR o folio la muestra íntegra |
+| 29 | Técnico | Seleccionar equipos → **Enviar a mantenimiento** | Quedan en amarillo en la cuadrícula y aparecen en **Mantenimiento**; se genera el acta AMT-… |
+| 30 | Técnico | Seleccionar equipos → **Cambiar responsable** | Todos muestran el nuevo docente y se genera el acta ACR-… |
+| 31 | Técnico | Seleccionar equipos → **Dar de baja** | Salen del laboratorio, quedan dados de baja y se genera el informe IBJ-… |
+| 32 | Técnico | Intentar una acción con un equipo en préstamo (baja) o ya en mantenimiento | Mensaje con el código del equipo que no cumple; no se cambia ninguno |
 
 ## 4. Pruebas de resiliencia
 

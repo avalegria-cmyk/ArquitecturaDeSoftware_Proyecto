@@ -83,7 +83,7 @@ coleccion = {
         {"key": "fotoBase64", "value": foto_actual()},
         {"key": "equipoId", "value": ""}, {"key": "reservaId", "value": ""}, {"key": "loanId", "value": ""},
         {"key": "docenteId", "value": "9"}, {"key": "requestKey", "value": ""},
-        {"key": "documentoId", "value": ""}, {"key": "folio", "value": ""}, {"key": "laboratorioId", "value": ""},
+        {"key": "documentoId", "value": ""}, {"key": "folio", "value": ""}, {"key": "laboratorioId", "value": ""}, {"key": "movimientoId", "value": ""},
         {"key": "inicioReserva", "value": "2027-01-15T08:00"}, {"key": "finReserva", "value": "2027-01-15T10:00"},
     ],
     "item": [
@@ -262,8 +262,38 @@ coleccion = {
                              "{\n  bitacora(limite: 5) { accion servicio fecha }\n}",
                              "pm.test('Trae acciones', () => pm.expect(pm.response.json().data.bitacora.length).to.be.above(0));"),
         ]},
-        {"name": "9. Limpieza", "item": [
-            peticion("Deshabilitar equipo de prueba", "DELETE", "/api/v1/equipment/{{equipoId}}", None, 200),
+        {"name": "9. Acciones en lote y actas (Catálogo + Documentos)", "item": [
+            peticion("Cambiar docente responsable", "POST", "/api/v1/equipment/actions",
+                     {"action": "responsable", "equipmentIds": ["{{equipoId}}"], "responsibleId": "{{docenteId}}",
+                      "reason": "Cambio de docente de la asignatura"}, 201,
+                     "const m = pm.response.json().movement;\n"
+                     "pm.collectionVariables.set('movimientoId', m.id);\n"
+                     "pm.test('Guarda el antes y el después', () => pm.expect(m.items[0].after.responsible.id).to.eql(Number(pm.collectionVariables.get('docenteId'))));"),
+            peticion("Generar acta del cambio", "POST", "/api/v1/documents", {"movementId": "{{movimientoId}}"}, 201,
+                     "const d = pm.response.json().document;\n"
+                     "pm.test('Folio de acta de responsable', () => pm.expect(d.folio).to.match(/^ACR-\\d{4}-\\d{5}$/));\n"
+                     "pm.test('Firma quien la hizo y aprueba el jefe', () => pm.expect(d.spaces.map(s => s.name)).to.eql(['elaborado', 'aprobado']));"),
+            peticion("Repetir el acta → 409", "POST", "/api/v1/documents", {"movementId": "{{movimientoId}}"}, 409),
+            peticion("Enviar a mantenimiento", "POST", "/api/v1/equipment/actions",
+                     {"action": "mantenimiento", "equipmentIds": ["{{equipoId}}"], "reason": "Revisión preventiva del semestre"}, 201,
+                     "pm.collectionVariables.set('movimientoId', pm.response.json().movement.id);"),
+            peticion("Enviarlo otra vez → 409", "POST", "/api/v1/equipment/actions",
+                     {"action": "mantenimiento", "equipmentIds": ["{{equipoId}}"], "reason": "Revisión preventiva del semestre"}, 409),
+            peticion("Sin motivo → 422", "POST", "/api/v1/equipment/actions",
+                     {"action": "baja", "equipmentIds": ["{{equipoId}}"], "reason": ""}, 422),
+            peticion("Acciones sin acta", "GET", "/api/v1/documents/movements", None, 200,
+                     "pm.test('Aparece el envío a mantenimiento', () => pm.expect(pm.response.json().movements.map(m => m.id)).to.include(Number(pm.collectionVariables.get('movimientoId'))));"),
+            peticion("Historial de acciones del equipo", "GET", "/api/v1/equipment/{{equipoId}}/movements", None, 200,
+                     "pm.test('Dos acciones registradas', () => pm.expect(pm.response.json().movements).to.have.length(2));"),
+            peticion("Dar de baja", "POST", "/api/v1/equipment/actions",
+                     {"action": "baja", "equipmentIds": ["{{equipoId}}"], "reason": "Equipo de prueba de Postman"}, 201,
+                     "pm.collectionVariables.set('movimientoId', pm.response.json().movement.id);"),
+            peticion("Generar informe de baja", "POST", "/api/v1/documents", {"movementId": "{{movimientoId}}"}, 201,
+                     "pm.test('Folio de informe de baja', () => pm.expect(pm.response.json().document.folio).to.match(/^IBJ-/));"),
+            peticion("Acción sobre un equipo dado de baja → 409", "POST", "/api/v1/equipment/actions",
+                     {"action": "responsable", "equipmentIds": ["{{equipoId}}"], "responsibleId": "{{docenteId}}", "reason": "No debería aplicarse"}, 409),
+        ]},
+        {"name": "10. Limpieza", "item": [
             peticion("Cerrar sesión", "DELETE", "/api/v1/auth/session", None, 200),
         ]},
     ],
@@ -271,7 +301,7 @@ coleccion = {
 
 texto = json.dumps(coleccion, indent=2, ensure_ascii=False)
 # Los ids numéricos se envían como número, no como texto.
-for variable in ("equipoId", "reservaId", "loanId", "docenteId", "documentoId"):
+for variable in ("equipoId", "reservaId", "loanId", "docenteId", "documentoId", "movimientoId"):
     texto = texto.replace(f'\\"{{{{{variable}}}}}\\"', f"{{{{{variable}}}}}")
 SALIDA.write_text(texto + "\n")
 total = sum(len(carpeta["item"]) for carpeta in coleccion["item"])
