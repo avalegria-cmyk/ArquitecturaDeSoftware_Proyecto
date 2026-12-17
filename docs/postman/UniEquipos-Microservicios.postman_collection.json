@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "UniEquipos · Microservicios (API v1)",
-    "_postman_id": "e96306f6-5d8a-4686-8f98-3c8207269830",
+    "_postman_id": "fb8102df-b805-4719-99a4-599e66afbe65",
     "description": "Pruebas de los 7 microservicios a través del API Gateway (http://localhost:3000) con la API v1 orientada a recursos. Ejecutar las carpetas en orden con el Collection Runner. Postman guarda la cookie de sesión uni_session automáticamente.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -40,6 +40,10 @@
     },
     {
       "key": "folio",
+      "value": ""
+    },
+    {
+      "key": "laboratorioId",
       "value": ""
     },
     {
@@ -512,7 +516,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Proyector Postman\",\n  \"category\": \"Proyectores\",\n  \"status\": \"disponible\",\n  \"location\": \"Laboratorio 1\",\n  \"description\": \"Creado desde Postman\",\n  \"entryDate\": \"2026-03-02\",\n  \"photos\": [\n    \"{{fotoBase64}}\"\n  ]\n}",
+              "raw": "{\n  \"name\": \"Proyector Postman\",\n  \"category\": \"Proyectores\",\n  \"status\": \"disponible\",\n  \"location\": \"Laboratorio 1\",\n  \"description\": \"Creado desde Postman\",\n  \"entryDate\": \"2026-03-02\",\n  \"responsibleId\": {{docenteId}},\n  \"photos\": [\n    \"{{fotoBase64}}\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -527,7 +531,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Responde 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
-                  "pm.collectionVariables.set('equipoId', pm.response.json().equipment.id);\npm.test('Código automático PRO-xxx', () => pm.expect(pm.response.json().equipment.code).to.match(/^PRO-\\d{3}$/));"
+                  "pm.collectionVariables.set('equipoId', pm.response.json().equipment.id);\npm.test('Tiene docente responsable', () => pm.expect(pm.response.json().equipment.responsible.id).to.eql(Number(pm.collectionVariables.get('docenteId'))));\npm.test('Código automático PRO-xxx', () => pm.expect(pm.response.json().equipment.code).to.match(/^PRO-\\d{3}$/));"
                 ]
               }
             }
@@ -742,6 +746,460 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Responde 404', () => pm.expect(pm.response.code).to.be.oneOf([404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sin docente responsable → 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/equipment",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "equipment"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sin responsable\",\n  \"category\": \"Proyectores\",\n  \"status\": \"disponible\",\n  \"location\": \"L\",\n  \"description\": \"D\",\n  \"entryDate\": \"2026-03-02\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 422', () => pm.expect(pm.response.code).to.be.oneOf([422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Docentes para responsable",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/equipment/teachers",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "equipment",
+                "teachers"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "pm.test('Lista de docentes', () => pm.expect(pm.response.json().teachers.length).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear laboratorio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/labs",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "labs"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Laboratorio Postman {{$timestamp}}\",\n  \"building\": \"Bloque B\",\n  \"rows\": 3,\n  \"columns\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 201', () => pm.expect(pm.response.code).to.be.oneOf([201]));",
+                  "pm.collectionVariables.set('laboratorioId', pm.response.json().lab.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Colocar el equipo en el puesto B3",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/labs/{{laboratorioId}}/seats",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "labs",
+                "{{laboratorioId}}",
+                "seats"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"equipmentId\": {{equipoId}},\n  \"row\": 2,\n  \"column\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Puesto fuera de la cuadrícula → 422",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/labs/{{laboratorioId}}/seats",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "labs",
+                "{{laboratorioId}}",
+                "seats"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"equipmentId\": {{equipoId}},\n  \"row\": 9,\n  \"column\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 422', () => pm.expect(pm.response.code).to.be.oneOf([422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Vista tipo butacas del laboratorio",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/labs/{{laboratorioId}}",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "labs",
+                "{{laboratorioId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
+                  "const d = pm.response.json();\npm.test('El equipo está en B3', () => pm.expect(d.equipment.find(e => e.id == pm.collectionVariables.get('equipoId')).seatName).to.eql('B3'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reducir el laboratorio dejando el equipo fuera → 409",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/labs/{{laboratorioId}}",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "labs",
+                "{{laboratorioId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Laboratorio Postman {{$timestamp}}\",\n  \"rows\": 1,\n  \"columns\": 4\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.expect(pm.response.code).to.be.oneOf([409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar laboratorio con equipos → 409",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/labs/{{laboratorioId}}",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "labs",
+                "{{laboratorioId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.expect(pm.response.code).to.be.oneOf([409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tarjetas de laboratorios",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/labs",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "labs"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Liberar el puesto",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/labs/{{laboratorioId}}/seats/{{equipoId}}",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "labs",
+                "{{laboratorioId}}",
+                "seats",
+                "{{equipoId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar laboratorio vacío",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/labs/{{laboratorioId}}",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "labs",
+                "{{laboratorioId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));"
                 ]
               }
             }

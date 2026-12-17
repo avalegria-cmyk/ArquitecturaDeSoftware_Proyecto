@@ -51,7 +51,7 @@ La primera construcción tarda varios minutos. Para comprobar que todo arrancó,
    Crea `firmas_prueba/tecnico.p12`, `jefe.p12` y `docente.p12`. La contraseña de las tres es `Prueba2026!`. Son de una CA de pruebas y no sirven fuera del proyecto; la carpeta no se sube a Git.
 2. En Postman, importa `docs/postman/UniEquipos-Microservicios.postman_collection.json`. En **Settings → General → Working directory** elige la carpeta `PROGRAMAu2` para que Postman encuentre los `.p12`.
 3. Abre la colección y elige **Run collection**. Ejecuta todas las carpetas en orden (0 a 9).
-4. Resultado esperado: 69 peticiones y 104 verificaciones en verde.
+4. Resultado esperado: 80 peticiones y 118 verificaciones en verde.
 
 También puedes probar cada ruta desde **Swagger UI** en [localhost:8088/docs](http://localhost:8088/docs/): elige el servicio arriba a la derecha, inicia sesión con `POST /api/v1/auth/session` (*Try it out → Execute*) y luego prueba las demás rutas. Comprueba también que una ruta sin versión, como `/api/equipment`, responda **410**.
 
@@ -92,7 +92,12 @@ Abre [localhost:8088](http://localhost:8088). Las cuentas están en el README.
 | 17 | Jefe de laboratorio | Cargar `jefe.p12`, abrir el documento y firmar el recuadro derecho | Estado "Firmado" |
 | 18 | Cualquiera | Escanear el QR o pulsar **Verificar** | Página pública con las dos firmas "Íntegra" |
 | 19 | Jefe o técnico | Escribir 5 veces una contraseña equivocada al firmar | La sexta vez responde que espere 10 minutos |
-| 20 | Técnico | **Catálogo** → nuevo equipo con fecha de ingreso | **Reportes** → *Horas de uso y vida útil* muestra sus horas desde esa fecha |
+| 20 | Técnico | **Catálogo** → nuevo equipo con fecha de ingreso y docente responsable | **Reportes** → *Horas de uso y vida útil* muestra sus horas desde esa fecha; el detalle del equipo muestra su responsable |
+| 21 | Técnico | **Laboratorios** → **Nuevo laboratorio** (por ejemplo 4 filas y 6 columnas) | Aparece su tarjeta con 0 de 24 puestos ocupados |
+| 22 | Técnico | Entrar al laboratorio y hacer clic en un puesto libre → elegir un equipo | El equipo aparece en ese puesto con su código, nombre y responsable; su ubicación pasa a ser el laboratorio |
+| 23 | Técnico | Hacer clic en varios equipos | Quedan marcados y abajo aparece la barra con la cantidad y sus códigos |
+| 24 | Técnico | Reducir el laboratorio a menos filas de las que están ocupadas | Mensaje que pide mover primero los equipos |
+| 25 | Estudiante o docente | Abrir **Laboratorios** | Ve las tarjetas y la cuadrícula, pero no puede modificar nada |
 
 ## 4. Pruebas de resiliencia
 

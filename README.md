@@ -27,7 +27,7 @@ identidad_db  catalogo_db    reservas_db  prestamos_db mantenimiento.db  reporte
 |---|---|---|---|
 | `api-gateway` | Java 21, Spring Cloud Gateway, Resilience4j | Punto único de entrada | — |
 | `servicio_identidad` | PHP 8.4 (Clean Architecture del monolito) | Login con JWT en cookie, sesiones, contraseñas, usuarios | `users`, `auth_sessions` |
-| `servicio_catalogo` | AdonisJS 7 + Mongoose | Equipos, imágenes, códigos, estado y fecha de ingreso de cada unidad | `equipment`, `equipment_images`, `counters` |
+| `servicio_catalogo` | AdonisJS 7 + Mongoose | Equipos (código, estado, fecha de ingreso y docente responsable), imágenes y laboratorios con su cuadrícula tipo butacas | `equipment`, `equipment_images`, `labs`, `counters` |
 | `servicio_reservas` | NestJS 12 + pg | Solicitudes con horario y aprobación en 3 fases | `reservations`, `reservation_events` |
 | `servicio_prestamos` | Rust (Axum + SQLx) | Inicio y devolución con foto de evidencia | `loans`, `loan_photos` |
 | `servicio_mantenimiento` | Bun + Fastify + `bun:sqlite` | Revisión de equipos devueltos | `maintenance_reviews` |
@@ -38,6 +38,8 @@ identidad_db  catalogo_db    reservas_db  prestamos_db mantenimiento.db  reporte
 **Roles.** Estudiante, docente, jefe de laboratorio (código interno `administrador`) y técnico de laboratorio (código interno `encargado`). Se conservaron los códigos para no migrar datos; solo cambiaron los nombres que se muestran.
 
 **Firma electrónica.** Cada usuario carga su `.p12` en **Mi perfil**. El archivo se guarda cifrado (AES-GCM con `DOCUMENTOS_CLAVE`) y la contraseña nunca se guarda: se pide en cada firma y, si no abre el `.p12`, no se firma (5 intentos fallidos bloquean 10 minutos). El documento tiene dos espacios al final: a la izquierda firma el técnico que lo elaboró y a la derecha el jefe de laboratorio, en ese orden.
+
+**Laboratorios.** Cada laboratorio es una cuadrícula de filas (A, B, C…) y columnas, como las butacas de un cine. Cada equipo ocupa un puesto y su ubicación pasa a ser el laboratorio. El técnico y el jefe colocan equipos y seleccionan uno o varios; los demás roles solo consultan.
 
 **Horas de uso.** Desde la fecha de ingreso, cada día de lunes a viernes suma la jornada de 07:00 a 16:00 (9 h, feriados incluidos). Los préstamos suman solo las horas fuera de esa jornada. El tope es la vida útil de 5 años; una revisión diaria avisa al llegar al 90 % y al 100 %.
 
