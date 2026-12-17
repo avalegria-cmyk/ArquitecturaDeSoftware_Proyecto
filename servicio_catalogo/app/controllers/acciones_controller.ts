@@ -100,7 +100,11 @@ export default class AccionesController {
   }
 
   /** GET /api/v1/equipment/:id/movements: acciones registradas sobre un equipo (trazabilidad). */
-  async history({ params }: HttpContext) {
+  async history({ params, usuario }: HttpContext) {
+    if (!puedeGestionarEquipos(usuario))
+      throw prohibido(
+        'Solo el jefe y el técnico de laboratorio consultan el historial de los equipos.'
+      )
     const movimientos = await Movimiento.find({ equipmentIds: Number(params.id) })
       .sort({ id: -1 })
       .lean<MovimientoDoc[]>()
@@ -114,13 +118,19 @@ export default class AccionesController {
     return { movement: movimientoPublico(movimiento) }
   }
 
-  /** GET /internal/movements?actorId=3: últimos movimientos (para las actas pendientes). */
+  /**
+   * GET /internal/movements?actorId=3: últimos movimientos de quien los hizo (actas pendientes, Documentos).
+   * GET /internal/movements?equipmentId=5: todos los movimientos de un equipo (historial, Reportes).
+   */
   async recientes({ request }: HttpContext) {
     const actor = Number(request.input('actorId'))
-    const filtro = Number.isInteger(actor) && actor > 0 ? { 'actor.id': actor } : {}
+    const equipo = Number(request.input('equipmentId'))
+    const filtro: Record<string, number> = {}
+    if (Number.isInteger(actor) && actor > 0) filtro['actor.id'] = actor
+    if (Number.isInteger(equipo) && equipo > 0) filtro.equipmentIds = equipo
     const movimientos = await Movimiento.find(filtro)
       .sort({ id: -1 })
-      .limit(50)
+      .limit(filtro.equipmentIds ? 500 : 50)
       .lean<MovimientoDoc[]>()
     return { movements: movimientos.map(movimientoPublico) }
   }
