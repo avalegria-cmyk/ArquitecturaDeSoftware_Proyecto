@@ -41,6 +41,10 @@ public class SeguridadFilter implements GlobalFilter, Ordered {
 	static final String VERSION = "/api/v1/";
 	/** Iniciar y cerrar sesión no exigen una sesión válida. */
 	private static final Set<String> PUBLICAS = Set.of("/api/v1/health", "/api/v1/auth/session");
+	/** Verificación de documentos firmados: la abre cualquiera que escanee el código QR. */
+	private static final String VERIFICACION = "/api/v1/verification/";
+	/** Única ruta que recibe un archivo (.p12) en multipart; el resto solo acepta JSON. */
+	private static final String CARGA_FIRMA = "/api/v1/signatures/me";
 	/** Control de tráfico: intentos de login y de cambio de contraseña por IP. */
 	private static final Set<String> LIMITADAS = Set.of("POST /api/v1/auth/session", "PUT /api/v1/users/me/password");
 	private static final Set<HttpMethod> MODIFICAN = Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
@@ -91,7 +95,7 @@ public class SeguridadFilter implements GlobalFilter, Ordered {
 			resultado = json(exchange, HttpStatus.FORBIDDEN, "Origen o formato de solicitud no permitido.");
 		} else if (LIMITADAS.contains(method + " " + path) && !permitirIntento(ip(request))) {
 			resultado = json(exchange, HttpStatus.TOO_MANY_REQUESTS, "Demasiados intentos. Espera un minuto y vuelve a intentar.");
-		} else if (authUrl.isBlank() || PUBLICAS.contains(path) || !path.startsWith("/api/")) {
+		} else if (authUrl.isBlank() || PUBLICAS.contains(path) || path.startsWith(VERIFICACION) || !path.startsWith("/api/")) {
 			resultado = chain.filter(conIdentidad(exchange, id, null));
 		} else {
 			// El manejo de error cubre solo la consulta a Identidad. Si después falla el servicio
@@ -154,11 +158,13 @@ public class SeguridadFilter implements GlobalFilter, Ordered {
 		String tipo = request.getHeaders().getFirst("Content-Type");
 		// Solo se exige JSON cuando la petición trae cuerpo (un DELETE puede no tenerlo).
 		boolean conCuerpo = request.getHeaders().getContentLength() > 0 || request.getHeaders().containsHeader("Transfer-Encoding");
+		boolean archivo = CARGA_FIRMA.equals(request.getPath().value()) && tipo != null
+				&& tipo.startsWith(MediaType.MULTIPART_FORM_DATA_VALUE);
 		boolean origen = origin == null || origin.isEmpty() || origin.equals(appOrigin)
 				|| origin.equals(appOrigin.replace("://localhost", "://127.0.0.1"))
 				|| origin.equals(appOrigin.replace("://127.0.0.1", "://localhost"));
 		return origen && "UniEquipos".equals(request.getHeaders().getFirst("X-Requested-With"))
-				&& (!conCuerpo || (tipo != null && tipo.startsWith(MediaType.APPLICATION_JSON_VALUE)));
+				&& (!conCuerpo || archivo || (tipo != null && tipo.startsWith(MediaType.APPLICATION_JSON_VALUE)));
 	}
 
 	private String ip(ServerHttpRequest request) {
