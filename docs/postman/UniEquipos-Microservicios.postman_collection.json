@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "UniEquipos · Microservicios (API v1)",
-    "_postman_id": "43562432-ed89-41ee-a8c6-7278f881ab99",
+    "_postman_id": "953ba741-d0a3-4ed9-ad71-e388fe1b6e73",
     "description": "Pruebas de los 7 microservicios a través del API Gateway (http://localhost:3000) con la API v1 orientada a recursos. Ejecutar las carpetas en orden con el Collection Runner. Postman guarda la cookie de sesión uni_session automáticamente.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
@@ -2323,7 +2323,7 @@
           ]
         },
         {
-          "name": "Técnico firma (izquierda)",
+          "name": "Mostrar firma con un valor que no es sí/no → 422",
           "request": {
             "method": "POST",
             "header": [
@@ -2351,7 +2351,56 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"space\": \"elaborado\",\n  \"password\": \"Prueba2026!\"\n}",
+              "raw": "{\n  \"space\": \"elaborado\",\n  \"password\": \"Prueba2026!\",\n  \"visible\": \"no\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 422', () => pm.expect(pm.response.code).to.be.oneOf([422]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Técnico firma (izquierda) sin mostrar el sello",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Requested-With",
+                "value": "UniEquipos"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base}}/api/v1/documents/{{documentoId}}/signatures",
+              "host": [
+                "{{base}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "documents",
+                "{{documentoId}}",
+                "signatures"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"space\": \"elaborado\",\n  \"password\": \"Prueba2026!\",\n  \"visible\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2366,7 +2415,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Responde 200', () => pm.expect(pm.response.code).to.be.oneOf([200]));",
-                  "pm.test('Sigue pendiente del jefe', () => pm.expect(pm.response.json().document.status).to.eql('pendiente'));"
+                  "pm.test('Firma sin sello visible', () => pm.expect(pm.response.json().document.spaces[0].visible).to.eql(false));\npm.test('Sigue pendiente del jefe', () => pm.expect(pm.response.json().document.status).to.eql('pendiente'));"
                 ]
               }
             }

@@ -192,8 +192,11 @@ coleccion = {
                      {"space": "aprobado", "password": FIRMA}, [403, 409]),
             peticion("Firmar con contraseña incorrecta → 422", "POST", "/api/v1/documents/{{documentoId}}/signatures",
                      {"space": "elaborado", "password": "incorrecta"}, 422),
-            peticion("Técnico firma (izquierda)", "POST", "/api/v1/documents/{{documentoId}}/signatures",
-                     {"space": "elaborado", "password": FIRMA}, 200,
+            peticion("Mostrar firma con un valor que no es sí/no → 422", "POST", "/api/v1/documents/{{documentoId}}/signatures",
+                     {"space": "elaborado", "password": FIRMA, "visible": "no"}, 422),
+            peticion("Técnico firma (izquierda) sin mostrar el sello", "POST", "/api/v1/documents/{{documentoId}}/signatures",
+                     {"space": "elaborado", "password": FIRMA, "visible": False}, 200,
+                     "pm.test('Firma sin sello visible', () => pm.expect(pm.response.json().document.spaces[0].visible).to.eql(false));\n"
                      "pm.test('Sigue pendiente del jefe', () => pm.expect(pm.response.json().document.status).to.eql('pendiente'));"),
             login(*ADMIN, "Iniciar sesión (jefe de laboratorio)"),
             subir_firma("Cargar firma del jefe", "jefe.p12", FIRMA, 200),

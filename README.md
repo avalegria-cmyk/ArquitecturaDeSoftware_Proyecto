@@ -43,6 +43,8 @@ identidad_db  catalogo_db    reservas_db  prestamos_db mantenimiento.db  reporte
 
 **Acciones en lote y actas.** Con los equipos seleccionados se puede enviar a mantenimiento, trasladar a otro laboratorio, cambiar el docente responsable o dar de baja. Catálogo valida todos los equipos antes de cambiar alguno y guarda el movimiento con el antes y el después de cada uno (colección `movements`). Con ese movimiento, Documentos genera el acta en PDF (folios AMT, ATR, ACR e IBJ) con la tabla de equipos, su ubicación y su responsable. La firma con su `.p12` quien hizo la acción y la aprueba el jefe de laboratorio. Las acciones que se quedaron sin acta aparecen en **Documentos** para generarla después.
 
+**Firma visible u oculta.** Al firmar, cada persona elige **Mostrar firma** (sello con QR, nombre y fecha en su recuadro) o **No mostrar firma**. En los dos casos el PDF queda firmado (PAdES) y se verifica igual por el QR o el folio.
+
 **Reportes de daño.** Cualquier usuario reporta un equipo dañado desde el catálogo (gravedad, descripción y foto opcional). Mantenimiento lo guarda en `damage_reports`. El técnico lo envía a mantenimiento (acción en lote con su acta) o lo descarta con un motivo; al registrar la revisión del equipo, el reporte queda resuelto.
 
 **Trazabilidad.** `GET /api/v1/reports/equipment/{id}/history` (Reportes) une en una línea de tiempo el ingreso al inventario y las acciones (Catálogo), los préstamos (Préstamos y Reservas), las revisiones y los reportes de daño (Mantenimiento), con el folio y el estado de firma de cada documento (Documentos).

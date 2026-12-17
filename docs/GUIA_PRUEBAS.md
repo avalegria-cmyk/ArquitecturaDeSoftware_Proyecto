@@ -51,7 +51,7 @@ La primera construcción tarda varios minutos. Para comprobar que todo arrancó,
    Crea `firmas_prueba/tecnico.p12`, `jefe.p12` y `docente.p12`. La contraseña de las tres es `Prueba2026!`. Son de una CA de pruebas y no sirven fuera del proyecto; la carpeta no se sube a Git.
 2. En Postman, importa `docs/postman/UniEquipos-Microservicios.postman_collection.json`. En **Settings → General → Working directory** elige la carpeta `PROGRAMAu2` para que Postman encuentre los `.p12`.
 3. Abre la colección y elige **Run collection**. Ejecuta todas las carpetas en orden (0 a 9).
-4. Resultado esperado: 111 peticiones y 165 verificaciones en verde.
+4. Resultado esperado: 112 peticiones y 167 verificaciones en verde.
 
 También puedes probar cada ruta desde **Swagger UI** en [localhost:8088/docs](http://localhost:8088/docs/): elige el servicio arriba a la derecha, inicia sesión con `POST /api/v1/auth/session` (*Try it out → Execute*) y luego prueba las demás rutas. Comprueba también que una ruta sin versión, como `/api/equipment`, responda **410**.
 
@@ -110,6 +110,8 @@ Abre [localhost:8088](http://localhost:8088). Las cuentas están en el README.
 | 35 | Técnico | Registrar la revisión de ese equipo | El reporte pasa solo a «Resuelto» y el estudiante lo ve así |
 | 36 | Técnico | Otro reporte → **Descartar** con un motivo | Queda «Descartado» con la observación, visible también para quien reportó |
 | 37 | Técnico o jefe | **Catálogo** → abrir un equipo → **Ver historial** | Línea de tiempo con ingreso, préstamos y devoluciones, revisiones, reportes de daño y acciones, cada una con quién la hizo y el folio de su documento |
+| 38 | Técnico | Firmar un documento eligiendo **No mostrar firma** | El recuadro queda vacío, el panel *Firmas* dice «sin sello visible» y **Verificar** muestra la firma íntegra |
+| 39 | Jefe | Firmar el mismo documento con **Mostrar firma** | Su recuadro muestra el sello con QR, nombre y fecha; el documento queda «Firmado» |
 
 ## 4. Pruebas de resiliencia
 
