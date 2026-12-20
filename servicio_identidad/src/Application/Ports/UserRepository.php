@@ -8,4 +8,6 @@ interface UserRepository {
     public function allPublic(): array;
     /** Docentes activos: los usa el servicio de Reservas. */
     public function teachers(): array;
+    /** Jefes y técnicos de laboratorio activos: responsables de los equipos en Catálogo. */
+    public function staff(): array;
 }
