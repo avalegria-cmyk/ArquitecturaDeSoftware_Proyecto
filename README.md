@@ -2,7 +2,22 @@
 
 Sistema universitario de inventario, reservas, aprobaciones, préstamos, mantenimiento y reportes. Proyecto del Grupo 3 para Arquitectura de Software (Unidad 2).
 
-El proyecto empezó como un **monolito** (PHP 8.4 con Clean Architecture y una sola base MySQL de 11 tablas). En esta versión se descompuso en **7 microservicios**, cada uno con su propio lenguaje y su propia base de datos, detrás de un **API Gateway**.
+El proyecto empezó como un **monolito** (PHP 8.4 con Clean Architecture y una sola base MySQL de 11 tablas). En esta versión se descompuso en **8 microservicios**, cada uno con su propio lenguaje y su propia base de datos, detrás de un **API Gateway**.
+
+## Problemática
+
+La universidad presta a estudiantes y docentes computadoras, laptops, proyectores, cámaras y equipos de laboratorio. Antes de UniEquipos los préstamos se anotaban en registros manuales o se pedían por mensajes, y nadie sabía con certeza qué equipo estaba disponible, quién lo tenía, hasta cuándo ni en qué estado debía volver. Eso causaba problemas concretos:
+
+- Se prestaban equipos que debían estar en reparación.
+- Dos personas reservaban el mismo equipo en horarios que se cruzaban.
+- No quedaba historial de daños, devoluciones ni mantenimientos.
+- La ubicación de cada computadora era un texto libre y las actas se firmaban en papel.
+
+Afecta a los estudiantes, que necesitan el equipo para sus prácticas; a los docentes, que responden por el uso que les dan sus estudiantes; y al jefe y al técnico de laboratorio, que responden por el inventario.
+
+**Qué aporta UniEquipos.** Reservas con horario aprobadas por el docente, el jefe y el técnico de laboratorio; rechazo automático de horarios que se cruzan; foto obligatoria al entregar y al devolver; revisión de mantenimiento antes de que un equipo vuelva a prestarse; laboratorios organizados por puestos con códigos ESPE y de serie únicos; actas en PDF con firma electrónica PAdES y verificación por QR; horas de uso y vida útil por equipo; y avisos en tiempo real.
+
+**Por qué microservicios.** La primera versión era un monolito: cualquier cambio obligaba a desplegar todo, un reporte pesado volvía lento el inicio de sesión y, si la API o la base fallaban, se caía el sistema completo. Separarlo por dominio permite desplegar y escalar cada servicio por su cuenta, aislar los fallos y elegir para cada uno el lenguaje y la base que mejor le sirven.
 
 ## Arquitectura
 
