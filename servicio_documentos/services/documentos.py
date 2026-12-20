@@ -3,7 +3,8 @@
 - Solo el técnico de laboratorio genera la «Solicitud aprobada de préstamo» de una reserva aceptada.
 - El acta de una acción en lote (mantenimiento, traslado, responsable, baja) la genera quien hizo la acción.
 - Espacio izquierdo («elaborado»): lo firma quien generó el documento.
-- Espacio derecho («aprobado»): lo firma el jefe de laboratorio, después del técnico.
+- Espacio derecho («aprobado»): lo firma el otro rol (si elaboró el técnico aprueba el jefe y al revés),
+  después de «elaborado». Nunca la misma persona en los dos espacios.
 - Si la contraseña no coincide con la firma guardada, no se firma nada.
 """
 import hashlib
@@ -23,11 +24,14 @@ ROL_ESPACIO = {"elaborado": "encargado", "aprobado": "administrador"}
 ACTAS = {"mantenimiento": ("acta_mantenimiento", "AMT"), "traslado": ("acta_traslado", "ATR"),
          "responsable": ("acta_responsable", "ACR"), "baja": ("informe_baja", "IBJ")}
 TIPOS_ACTA = {tipo for tipo, _ in ACTAS.values()}
+# Quien aprueba es siempre el otro rol: una persona no aprueba lo que ella misma elaboró.
+ROL_APROBADOR = {"encargado": "administrador", "administrador": "encargado"}
 
 
 def motivo(documento: Documento, espacio: str) -> str:
     if espacio == "aprobado":
-        return "Aprobación del jefe de laboratorio"
+        rol = next((e.rol for e in documento.espacios if e.nombre == "aprobado"), "administrador")
+        return f"Aprobación del {ROLES.get(rol, rol).lower()}"
     return "Elaboración de la solicitud aprobada de préstamo" if documento.tipo == TIPO_SOLICITUD else f"Elaboración: {documento.titulo}"
 
 
@@ -51,6 +55,9 @@ def puede_firmar(documento: Documento, espacio: EspacioFirma, usuario: Usuario) 
         return False
     if espacio.nombre == "elaborado":
         return usuario.id == documento.creado_por_id
+    # Quien elaboró o ya firmó otro espacio no puede aprobar el mismo documento.
+    if usuario.id == documento.creado_por_id or any(e.firmante_id == usuario.id for e in documento.espacios):
+        return False
     return usuario.role == espacio.rol
 
 
@@ -96,7 +103,7 @@ def crear_solicitud(usuario: Usuario, reserva: dict) -> Documento:
 
 
 def crear_acta(usuario: Usuario, movimiento: dict) -> Documento:
-    """Acta de una acción en lote. Firma a la izquierda quien la hizo y a la derecha el jefe de laboratorio."""
+    """Acta de una acción en lote. Firma a la izquierda quien la hizo y a la derecha el otro rol."""
     tipo, prefijo = ACTAS[movimiento["action"]]
     with SessionLocal() as db:
         if db.query(Documento).filter_by(tipo=tipo, referencia_id=movimiento["id"]).first():
@@ -111,8 +118,9 @@ def crear_acta(usuario: Usuario, movimiento: dict) -> Documento:
         contenido = firmar.con_campos(contenido, espacios)
         documento.pdf = contenido
         documento.sha256 = hashlib.sha256(contenido).hexdigest()
+        aprobador = ROL_APROBADOR.get(usuario.role, "administrador")
         etiquetas = {"elaborado": ("Elaborado por", ROLES.get(usuario.role, usuario.role), usuario.role),
-                     "aprobado": ("Aprobado por", "Jefe de laboratorio", "administrador")}
+                     "aprobado": ("Aprobado por", ROLES.get(aprobador, aprobador), aprobador)}
         for orden, espacio in enumerate(espacios, start=1):
             accion, rol_visible, rol = etiquetas[espacio.nombre]
             documento.espacios.append(EspacioFirma(
@@ -138,6 +146,9 @@ def firmar_espacio(documento_id: int, nombre: str, usuario: Usuario, contrasena:
         if not puede_firmar(documento, espacio, usuario):
             if any(e.firmado is None for e in documento.espacios if e.orden < espacio.orden):
                 raise HTTPException(409, "Primero debe firmar quien elaboró el documento.")
+            if espacio.nombre == "aprobado" and usuario.id == documento.creado_por_id:
+                raise HTTPException(403, "Quien elaboró el documento no puede aprobarlo. Lo aprueba el "
+                                    f"{ROLES.get(espacio.rol, espacio.rol).lower()}.")
             raise HTTPException(403, "Este espacio de firma le corresponde a otra persona.")
         guardada = db.get(FirmaUsuario, usuario.id)
         if guardada is None:

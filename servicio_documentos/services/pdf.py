@@ -67,6 +67,12 @@ def _fecha(valor: str | None, con_hora: bool = True) -> str:
     return fecha.strftime("%d/%m/%Y %H:%M" if con_hora else "%d/%m/%Y")
 
 
+def _hora(valor: str | None) -> str:
+    if not valor:
+        return "—"
+    return datetime.fromisoformat(valor.replace("Z", "+00:00")).astimezone(ECUADOR).strftime("%H:%M")
+
+
 def _p(texto, estilo=_celda) -> Paragraph:
     return Paragraph(str(texto).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"), estilo)
 
@@ -186,13 +192,25 @@ def solicitud_prestamo(reserva: dict, folio: str, url_verificacion: str, emitido
     numero = reserva["id"]
 
     def secciones(ancho):
+        # Cada dato en su propia celda, como pidió el docente. Fecha y hora comparten fila
+        # (fecha | hora) para que el acta siga cabiendo en una página con las firmas.
+        registrada = reserva.get("createdAt") or eventos.get("enviado", {}).get("at")
+        b = lambda texto: _p(texto, _celda_b)
         datos = _tabla([
-            [_p("Solicitante", _celda_b), _p(f"{reserva['requester']['name']} ({reserva['requester']['email']})")],
-            [_p("Docente responsable", _celda_b), _p(reserva["teacher"]["name"])],
-            [_p("Motivo de uso", _celda_b), _p(reserva.get("purpose") or "—")],
-            [_p("Periodo de uso", _celda_b), _p(f"Desde {_fecha(reserva['startsAt'])} hasta {_fecha(reserva['endsAt'])}")],
-            [_p("N.º de solicitud", _celda_b), _p(f"{numero}  (registrada el {_fecha(reserva.get('createdAt') or eventos.get('enviado', {}).get('at'))})")],
-        ], [4.2 * cm, ancho - 4.2 * cm], encabezado=False, etiquetas=True)
+            [b("Nombres del solicitante"), _p(reserva["requester"]["name"]), "", ""],
+            [b("Correo del solicitante"), _p(reserva["requester"].get("email") or "—"), "", ""],
+            [b("Docente responsable"), _p(reserva["teacher"]["name"]), "", ""],
+            [b("Correo del docente"), _p(reserva["teacher"].get("email") or "—"), "", ""],
+            [b("Motivo de uso"), _p(reserva.get("purpose") or "—"), "", ""],
+            [b("Fecha de inicio"), _p(_fecha(reserva["startsAt"], con_hora=False)), b("Hora de inicio"), _p(_hora(reserva["startsAt"]))],
+            [b("Fecha de fin"), _p(_fecha(reserva["endsAt"], con_hora=False)), b("Hora de fin"), _p(_hora(reserva["endsAt"]))],
+            [b("N.º de solicitud"), _p(numero), "", ""],
+            [b("Fecha de solicitud"), _p(_fecha(registrada, con_hora=False)), b("Hora de solicitud"), _p(_hora(registrada))],
+        ], [4.6 * cm, (ancho - 9.2 * cm) / 2 + 2.3 * cm, 4.6 * cm, (ancho - 9.2 * cm) / 2 - 2.3 * cm], encabezado=False, etiquetas=True)
+        datos.setStyle(TableStyle(
+            [("SPAN", (1, fila), (3, fila)) for fila in (0, 1, 2, 3, 4, 7)]
+            + [("BACKGROUND", (2, fila), (2, fila), GRIS_FONDO) for fila in (5, 6, 8)]
+        ))
 
         equipo_t = _tabla([
             [_p("Código", _celda_b), _p("Equipo", _celda_b), _p("Categoría", _celda_b), _p("Ubicación", _celda_b)],
@@ -231,8 +249,8 @@ ACTAS = {
                       "técnico de laboratorio registre la revisión correspondiente."),
     "traslado": ("ACTA DE TRASLADO DE EQUIPOS", "Acta de traslado de equipos",
                  "fueron trasladados a la ubicación y los puestos indicados en la columna «Queda»."),
-    "responsable": ("ACTA DE CAMBIO DE DOCENTE RESPONSABLE", "Acta de cambio de docente responsable",
-                    "quedan bajo la responsabilidad del docente indicado, quien responde por su custodia y buen uso desde esta fecha."),
+    "responsable": ("ACTA DE CAMBIO DE RESPONSABLE", "Acta de cambio de responsable",
+                    "quedan bajo la responsabilidad de la persona indicada, quien responde por su custodia y buen uso desde esta fecha."),
     "baja": ("INFORME DE BAJA DE EQUIPOS", "Informe de baja de equipos",
              "fueron dados de baja del inventario de los laboratorios y retirados de sus puestos. Su historial se conserva en el sistema."),
 }
@@ -269,10 +287,10 @@ def acta(movimiento: dict, folio: str, url_verificacion: str, emitido: datetime,
         if movimiento.get("lab"):
             filas.insert(2, [_p("Laboratorio de destino", _celda_b), _p(movimiento["lab"]["name"])])
         if movimiento.get("responsible"):
-            filas.insert(2, [_p("Nuevo docente responsable", _celda_b), _p(movimiento["responsible"]["name"])])
+            filas.insert(2, [_p("Nuevo responsable", _celda_b), _p(movimiento["responsible"]["name"])])
         datos = _tabla(filas, [4.6 * cm, ancho - 4.6 * cm], encabezado=False, etiquetas=True)
 
-        tabla = [[_p(t, _celda_b) for t in ("N.º", "Código", "Equipo", "Ubicación y puesto", "Docente responsable", "Queda")]]
+        tabla = [[_p(t, _celda_b) for t in ("N.º", "Código", "Equipo", "Ubicación y puesto", "Responsable", "Queda")]]
         for n, item in enumerate(items, start=1):
             antes = item["before"]
             tabla.append([_p(n), _p(item["code"]), _p(item["name"]), _p(_lugar(antes)),
@@ -292,5 +310,8 @@ def acta(movimiento: dict, folio: str, url_verificacion: str, emitido: datetime,
                 f"o el folio indicado al pie de página.", _parrafo),
         ]
 
-    etiquetas = [("elaborado", "Elaborado por", ROLES_VISIBLES.get(rol_creador, rol_creador)), ESPACIOS[1]]
+    # Aprueba siempre el otro rol: si la elaboró el jefe, la aprueba el técnico, y al revés.
+    aprobador = "encargado" if rol_creador == "administrador" else "administrador"
+    etiquetas = [("elaborado", "Elaborado por", ROLES_VISIBLES.get(rol_creador, rol_creador)),
+                 ("aprobado", "Aprobado por", ROLES_VISIBLES.get(aprobador, aprobador))]
     return _armar(folio, url_verificacion, emitido, titulo_pdf, titulo, secciones, etiquetas)
