@@ -2101,7 +2101,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"avalegria@espe.edu.ec\",\n  \"password\": \"avalegria\"\n}",
+              "raw": "{\n  \"email\": \"aperez.demo@espe.edu.ec\",\n  \"password\": \"aperez.demo\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4845,7 +4845,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"avalegria@espe.edu.ec\",\n  \"password\": \"avalegria\"\n}",
+              "raw": "{\n  \"email\": \"aperez.demo@espe.edu.ec\",\n  \"password\": \"aperez.demo\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

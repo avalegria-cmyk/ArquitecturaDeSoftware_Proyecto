@@ -177,7 +177,7 @@ Después de la migración están las cuentas del monolito:
 
 - `administrador@demo.uniequipos.test` y `encargado@demo.uniequipos.test`, con contraseña `DemoEquipos2026!`.
 - El docente Kevin entra con `kevin.chuquitarco@demo.uniequipos.test` y `Inicio2026!`.
-- Cada estudiante usa su correo `@espe.edu.ec` y, como contraseña inicial, su usuario. Ejemplo: `avalegria@espe.edu.ec` / `avalegria`.
+- Cada estudiante usa su correo `@espe.edu.ec` y, como contraseña inicial, su usuario. Ejemplo: `aperez.demo@espe.edu.ec` / `aperez.demo`.
 
 ## Ramas y flujo de trabajo
 

@@ -66,7 +66,7 @@ def login(correo, clave, nombre):
 ADMIN = ("administrador@demo.uniequipos.test", "DemoEquipos2026!")
 ENCARGADO = ("encargado@demo.uniequipos.test", "DemoEquipos2026!")
 DOCENTE = ("kevin.chuquitarco@demo.uniequipos.test", "Inicio2026!")
-ESTUDIANTE = ("avalegria@espe.edu.ec", "avalegria")
+ESTUDIANTE = ("aperez.demo@espe.edu.ec", "aperez.demo")
 FIRMA = "Prueba2026!"  # contraseña de los .p12 de prueba
 EVIDENCIA = {"photo": "{{fotoBase64}}", "completeDeviceConfirmed": True}
 
