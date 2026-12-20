@@ -57,6 +57,7 @@ paths:
         '401': { $ref: '#/components/responses/NoAutorizado' }
         '403': { $ref: '#/components/responses/Prohibido' }
         '422': { $ref: '#/components/responses/Invalido' }
+        '409': { description: El puesto elegido ya está ocupado, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
   /api/v1/equipment/{id}:
     parameters:
       - $ref: '#/components/parameters/IdEquipo'
@@ -116,22 +117,36 @@ paths:
               schema: { type: string, format: binary }
         '401': { $ref: '#/components/responses/NoAutorizado' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
-  /api/v1/equipment/teachers:
+  /api/v1/equipment/responsibles:
     get:
       tags: [Equipos]
-      summary: Docentes que pueden ser responsables de un equipo
+      summary: Jefes y técnicos de laboratorio que pueden quedar a cargo de un equipo
       responses:
         '200':
-          description: Docentes activos (desde Identidad)
+          description: Personal activo (desde Identidad)
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  teachers: { type: array, items: { $ref: '#/components/schemas/Responsable' } }
+                  responsibles: { type: array, items: { $ref: '#/components/schemas/Responsable' } }
         '401': { $ref: '#/components/responses/NoAutorizado' }
         '403': { $ref: '#/components/responses/Prohibido' }
         '503': { description: Identidad no responde }
+  /api/v1/equipment/categories:
+    get:
+      tags: [Equipos]
+      summary: Categorías que se pueden elegir al registrar un equipo
+      responses:
+        '200':
+          description: Lista fija; cada categoría tiene su prefijo de código (ESC, LAP, CAM, PRO, IOT, AV, LAB, EQ)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  categories: { type: array, items: { $ref: '#/components/schemas/Categoria' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
   /api/v1/equipment/actions:
     post:
       tags: [Equipos]
@@ -271,6 +286,25 @@ paths:
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { $ref: '#/components/responses/Conflicto' }
         '422': { $ref: '#/components/responses/Invalido' }
+    patch:
+      tags: [Laboratorios]
+      summary: Deshabilitar un laboratorio vacío o volver a habilitarlo
+      description: Un laboratorio deshabilitado se conserva, pero no recibe equipos nuevos, colocados ni trasladados.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [active]
+              properties:
+                active: { type: boolean, description: 'false deshabilita (solo si no tiene equipos); true habilita' }
+      responses:
+        '200': { $ref: '#/components/responses/Mensaje' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
     delete:
       tags: [Laboratorios]
       summary: Eliminar un laboratorio vacío
@@ -279,6 +313,20 @@ paths:
         '403': { $ref: '#/components/responses/Prohibido' }
         '404': { $ref: '#/components/responses/NoEncontrado' }
         '409': { $ref: '#/components/responses/Conflicto' }
+  /api/v1/labs/{id}/photo:
+    parameters:
+      - $ref: '#/components/parameters/IdLaboratorio'
+    get:
+      tags: [Laboratorios]
+      summary: Foto del laboratorio
+      responses:
+        '200':
+          description: Imagen JPEG
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
   /api/v1/labs/{id}/seats:
     parameters:
       - $ref: '#/components/parameters/IdLaboratorio'
@@ -343,6 +391,8 @@ components:
       properties:
         id: { type: integer, example: 4 }
         code: { type: string, example: CAM-001 }
+        universityCode: { type: [string, 'null'], example: '35067397', description: Código de la etiqueta de la universidad }
+        serialNumber: { type: [string, 'null'], example: 3CQ14318BZ, description: Número de serie del fabricante }
         name: { type: string, example: Cámara digital }
         category: { type: string, example: Audiovisuales }
         status: { $ref: '#/components/schemas/Estado' }
@@ -370,29 +420,44 @@ components:
       maxItems: 5
       description: Imágenes JPEG en base64 (máximo 4 MB cada una, lados entre 480 y 2560 px)
       items: { type: string, format: byte }
+    Categoria:
+      type: string
+      enum: [Computadoras, Laptops, Cámaras, Proyectores, IoT y electrónica, Audiovisuales, Equipos de laboratorio, Otros]
     EquipoNuevo:
       type: object
-      required: [name, category, status, location, description, entryDate, responsibleId]
+      description: La ubicación es el laboratorio elegido; el equipo queda en el puesto indicado.
+      required: [name, category, status, labId, seat, description, entryDate, responsibleId]
       properties:
         name: { type: string, maxLength: 120, example: Proyector Epson }
-        category: { type: string, maxLength: 60, example: Proyectores }
+        category: { $ref: '#/components/schemas/Categoria' }
         status: { type: string, enum: [disponible, mantenimiento, fuera_servicio] }
-        location: { type: string, maxLength: 120, example: Laboratorio 1 }
+        labId: { type: integer, minimum: 1, description: Laboratorio donde queda el equipo }
+        seat:
+          type: object
+          required: [row, column]
+          description: Puesto libre del laboratorio (fila 1 = A)
+          properties:
+            row: { type: integer, minimum: 1, example: 2 }
+            column: { type: integer, minimum: 1, example: 3 }
         description: { type: string, maxLength: 2000, example: Proyector con cable HDMI }
         entryDate: { type: string, format: date, example: '2026-03-02', description: No puede ser posterior a hoy }
-        responsibleId: { type: integer, description: Id del docente responsable (ver /api/v1/equipment/teachers) }
+        responsibleId: { type: integer, description: Id del jefe o técnico de laboratorio a cargo (ver /api/v1/equipment/responsibles) }
+        universityCode: { type: string, maxLength: 60, example: '35067397', description: Código de la etiqueta de la universidad. Obligatorio en Computadoras y Laptops; no se puede repetir }
+        serialNumber: { type: string, maxLength: 60, example: 3CQ14318BZ, description: Número de serie del fabricante. Obligatorio en Computadoras y Laptops; no se puede repetir }
         photos: { $ref: '#/components/schemas/Fotos' }
     EquipoEdicion:
       type: object
       required: [name, category, status, location, description]
       properties:
         name: { type: string, maxLength: 120 }
-        category: { type: string, maxLength: 60 }
+        category: { type: string, maxLength: 60, description: Una de la lista; un equipo antiguo puede conservar la suya }
         status: { $ref: '#/components/schemas/Estado' }
-        location: { type: string, maxLength: 120 }
+        location: { type: string, maxLength: 120, description: Se ignora si el equipo está en un laboratorio (se mueve con un traslado) }
         description: { type: string, maxLength: 2000 }
         entryDate: { type: string, format: date, description: Opcional; si no se envía se conserva }
-        responsibleId: { type: integer, description: Opcional; cambia el docente responsable }
+        responsibleId: { type: integer, description: Opcional; cambia el responsable (jefe o técnico) }
+        universityCode: { type: [string, 'null'], maxLength: 60, description: Opcional; si no se envía se conserva y con null se borra }
+        serialNumber: { type: [string, 'null'], maxLength: 60, description: Opcional; si no se envía se conserva y con null se borra }
         photos: { $ref: '#/components/schemas/Fotos' }
         removeImageIds:
           type: array
@@ -400,9 +465,11 @@ components:
           items: { type: integer, minimum: 1 }
     Responsable:
       type: object
+      description: Jefe o técnico de laboratorio a cargo del equipo
       properties:
         id: { type: integer }
         name: { type: string }
+        role: { type: string, enum: [administrador, encargado], description: Solo en la lista de /equipment/responsibles }
     Situacion:
       type: object
       properties:
@@ -441,6 +508,8 @@ components:
         rows: { type: integer, example: 4 }
         columns: { type: integer, example: 6 }
         description: { type: string }
+        active: { type: boolean, description: false si está deshabilitado }
+        photo: { type: [string, 'null'], example: '/api/v1/labs/6/photo?v=3', description: 'Dirección de la foto; null si no tiene' }
     LaboratorioNuevo:
       type: object
       required: [name, rows, columns]
@@ -450,6 +519,8 @@ components:
         description: { type: string, maxLength: 500 }
         rows: { type: integer, minimum: 1, maximum: 15 }
         columns: { type: integer, minimum: 1, maximum: 15 }
+        photo: { type: string, format: byte, description: 'Opcional; JPEG en base64 (máximo 4 MB, lados entre 480 y 2560 px). Al editar, si no se envía se conserva la actual' }
+        removePhoto: { type: boolean, description: 'Al editar, true quita la foto actual' }
     Error:
       type: object
       properties:

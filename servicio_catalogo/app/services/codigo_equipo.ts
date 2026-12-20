@@ -1,9 +1,22 @@
 import { Equipo } from '#models/equipo'
 import { siguiente } from '#models/contador'
 
+/** Categorías que se pueden elegir al registrar un equipo (cada una con su prefijo de código). */
+export const CATEGORIAS = [
+  'Computadoras',
+  'Laptops',
+  'Cámaras',
+  'Proyectores',
+  'IoT y electrónica',
+  'Audiovisuales',
+  'Equipos de laboratorio',
+  'Otros',
+] as const
+
 export function prefijo(categoria: string): string {
   switch (categoria.trim().toLocaleLowerCase('es')) {
     case 'computadoras':
+      return 'ESC' // Computadoras de escritorio
     case 'laptops':
       return 'LAP'
     case 'cámaras':
@@ -15,6 +28,7 @@ export function prefijo(categoria: string): string {
     case 'iot y electronica':
       return 'IOT'
     case 'laboratorio':
+    case 'equipos de laboratorio':
       return 'LAB'
     case 'audiovisuales':
       return 'AV'

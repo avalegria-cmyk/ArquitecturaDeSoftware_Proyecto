@@ -80,7 +80,7 @@ export function planificar(accion: Accion, equipos: EquipoDoc[], opciones: Opcio
     }
     case 'responsable': {
       const responsable = opciones.responsable
-      if (!responsable) throw invalido('Selecciona el nuevo docente responsable.')
+      if (!responsable) throw invalido('Selecciona el nuevo responsable.')
       cambios = equipos.map(() => ({ responsible: responsable }))
       break
     }

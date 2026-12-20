@@ -18,7 +18,8 @@ router
     // Baja lógica: el equipo queda "deshabilitado" y su historial se conserva.
     router.delete('/equipment/:id', [EquiposController, 'disable'])
     router.get('/equipment-images/:id', [EquiposController, 'image'])
-    router.get('/equipment/teachers', [EquiposController, 'teachers'])
+    router.get('/equipment/responsibles', [EquiposController, 'responsibles'])
+    router.get('/equipment/categories', [EquiposController, 'categories'])
     // Acciones en lote (mantenimiento, traslado, responsable, baja) y su historial.
     router.post('/equipment/actions', [AccionesController, 'store'])
     router.get('/equipment/:id/movements', [AccionesController, 'history'])
@@ -27,7 +28,9 @@ router
     router.post('/labs', [LaboratoriosController, 'store'])
     router.get('/labs/:id', [LaboratoriosController, 'show'])
     router.put('/labs/:id', [LaboratoriosController, 'update'])
+    router.patch('/labs/:id', [LaboratoriosController, 'setActive'])
     router.delete('/labs/:id', [LaboratoriosController, 'destroy'])
+    router.get('/labs/:id/photo', [LaboratoriosController, 'photo'])
     router.put('/labs/:id/seats', [LaboratoriosController, 'place'])
     router.delete('/labs/:id/seats/:equipmentId', [LaboratoriosController, 'unplace'])
   })
