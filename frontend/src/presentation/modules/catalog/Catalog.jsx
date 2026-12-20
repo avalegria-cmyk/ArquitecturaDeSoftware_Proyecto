@@ -57,6 +57,12 @@ export function EquipmentCard({ item, onSelect }) {
       <div className="equipment-info">
         <span className="category">{item.category}</span>
         <h3>{item.name}</h3>
+        <dl className="equipment-codes">
+          <dt>Código ESPE</dt>
+          <dd>{item.universityCode || "—"}</dd>
+          <dt>Serie</dt>
+          <dd>{item.serialNumber || "—"}</dd>
+        </dl>
         <p>
           <MapPin size={13} />
           {item.location}
@@ -117,6 +123,10 @@ export function EquipmentDetail({ item, onClose, api, user }) {
         )}
         <p>{item.description}</p>
         <dl>
+          <dt>Código de la universidad</dt>
+          <dd>{item.universityCode || "Sin registrar"}</dd>
+          <dt>Número de serie</dt>
+          <dd>{item.serialNumber || "Sin registrar"}</dd>
           <dt>Categoría</dt>
           <dd>{item.category}</dd>
           <dt>Ubicación</dt>
@@ -319,7 +329,7 @@ export function Catalog({ items, onSelect, api, user, onCreated }) {
           <Search size={18} />
           <input
             aria-label="Buscar equipo"
-            placeholder="Buscar por nombre, código o ubicación…"
+            placeholder="Buscar por nombre, código, serie o ubicación…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

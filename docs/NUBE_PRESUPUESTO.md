@@ -23,7 +23,7 @@ La computación en la nube permite usar servidores, bases de datos, redes y alma
 
 ### Componentes de la solución
 
-Frontend (Nginx + React), API Gateway (Spring Boot), 7 microservicios, 3 motores de base de datos (MySQL, PostgreSQL, MongoDB) más SQLite, el broker RabbitMQ y el almacenamiento de fotos, que hoy está dentro de las bases.
+Frontend (Nginx + React), API Gateway (Spring Boot), 8 microservicios, 3 motores de base de datos (MySQL, PostgreSQL, MongoDB) más SQLite, el broker RabbitMQ y el almacenamiento de fotos, que hoy está dentro de las bases.
 
 ### Requisitos funcionales (volumen esperado)
 
@@ -62,7 +62,7 @@ flowchart LR
     U[Navegador] -->|HTTPS| IP[IP pública]
     subgraph VM["Máquina virtual 2 vCPU / 8 GB · Docker Compose"]
         W[web Nginx] --> G[gateway]
-        G --> S[7 microservicios]
+        G --> S[8 microservicios]
         S --> DB[(MySQL · PostgreSQL · MongoDB · SQLite)]
         S --> MQ[RabbitMQ]
     end

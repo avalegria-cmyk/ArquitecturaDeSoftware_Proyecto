@@ -1,12 +1,12 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { Equipo, type EquipoDoc } from '#models/equipo'
-import { Laboratorio, type LaboratorioDoc } from '#models/laboratorio'
+import { Laboratorio, type LaboratorioDoc, exigirHabilitado } from '#models/laboratorio'
 import { Movimiento, movimientoPublico, type MovimientoDoc } from '#models/movimiento'
 import { siguiente } from '#models/contador'
 import { conflicto, noEncontrado, prohibido } from '#exceptions/errores'
 import { puedeGestionarEquipos } from '#middleware/usuario_middleware'
 import { planificar, type Plan } from '#services/acciones'
-import { docenteResponsable } from '#services/docentes'
+import { responsableDelEquipo } from '#services/responsables'
 import { publicar } from '#services/eventos'
 import { validarAccion } from '#validators/accion'
 
@@ -50,13 +50,14 @@ export default class AccionesController {
     if (datos.action === 'traslado' && datos.labId) {
       lab = await Laboratorio.findOne({ id: datos.labId }).lean<LaboratorioDoc>()
       if (!lab) throw noEncontrado('El laboratorio de destino no existe.')
+      exigirHabilitado(lab)
       ocupados = (await Equipo.find({ labId: lab.id }, { seat: 1 }).lean<EquipoDoc[]>()).map(
         (e) => e.seat!
       )
     }
     const responsable =
       datos.action === 'responsable' && datos.responsibleId
-        ? await docenteResponsable(datos.responsibleId)
+        ? await responsableDelEquipo(datos.responsibleId)
         : null
     const planes = planificar(datos.action, equipos, { lab, ocupados, responsable })
 

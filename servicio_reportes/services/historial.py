@@ -12,7 +12,7 @@ from fastapi import HTTPException
 
 from services import clientes
 
-ACCIONES = {"mantenimiento": "Envío a mantenimiento", "traslado": "Traslado", "responsable": "Cambio de docente responsable", "baja": "Baja del inventario"}
+ACCIONES = {"mantenimiento": "Envío a mantenimiento", "traslado": "Traslado", "responsable": "Cambio de responsable", "baja": "Baja del inventario"}
 ROLES = {"administrador": "Jefe de laboratorio", "encargado": "Técnico de laboratorio", "docente": "Docente", "estudiante": "Estudiante"}
 GRAVEDAD = {"leve": "leve", "moderado": "moderado", "grave": "grave"}
 ESTADO_DANO = {"pendiente": "Pendiente", "en_mantenimiento": "En mantenimiento", "descartado": "Descartado", "resuelto": "Resuelto"}

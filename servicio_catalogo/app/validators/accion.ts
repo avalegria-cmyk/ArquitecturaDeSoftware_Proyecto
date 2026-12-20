@@ -26,5 +26,5 @@ validarAccion.messagesProvider = new SimpleMessagesProvider({
   'reason.minLength': 'Escribe el motivo (mínimo 5 caracteres).',
   'reason.maxLength': 'El motivo admite hasta 500 caracteres.',
   'labId.number': 'Selecciona el laboratorio de destino.',
-  'responsibleId.number': 'Selecciona el nuevo docente responsable.',
+  'responsibleId.number': 'Selecciona el nuevo responsable.',
 })

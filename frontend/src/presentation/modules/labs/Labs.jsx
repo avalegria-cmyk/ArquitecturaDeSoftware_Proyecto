@@ -3,9 +3,11 @@ import {
   ArrowLeft,
   ArrowRightLeft,
   Building2,
+  ImageOff,
   LoaderCircle,
   Monitor,
   Pencil,
+  Power,
   Plus,
   Trash2,
   UserRoundCog,
@@ -14,7 +16,9 @@ import {
 } from "lucide-react";
 import { canManage } from "../../../domain/roles.js";
 import { useRealtimeRevision } from "../../components/RealtimeContext.jsx";
+import { ConfirmDialog } from "../../components/ConfirmDialog.jsx";
 import { Modal } from "../../components/Modal.jsx";
+import { preparePhoto } from "../../../infrastructure/photo.js";
 import { ActionDialog, actions } from "./ActionDialog.jsx";
 
 const actionIcons = {
@@ -41,12 +45,36 @@ function LabForm({ api, lab, onClose, onSaved }) {
     columns: lab?.columns ?? 6,
     description: lab?.description ?? "",
   });
+  const [photo, setPhoto] = useState(null);
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const preview = photo?.preview ?? (removePhoto ? null : lab?.photo);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const update = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+  async function choosePhoto(event) {
+    const [file] = event.target.files;
+    event.target.value = "";
+    if (!file) return;
+    setProcessing(true);
+    setError("");
+    try {
+      // Para una tarjeta basta con 1600 px; así la lista carga rápido.
+      setPhoto(await preparePhoto(file, 1600));
+      setRemovePhoto(false);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setProcessing(false);
+    }
+  }
+  function clearPhoto() {
+    setPhoto(null);
+    setRemovePhoto(Boolean(lab?.photo));
+  }
   async function submit(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || processing) return;
     setBusy(true);
     setError("");
     const data = {
@@ -56,6 +84,8 @@ function LabForm({ api, lab, onClose, onSaved }) {
       description: form.description.trim(),
       rows: Number(form.rows),
       columns: Number(form.columns),
+      ...(photo ? { photo: photo.base64 } : {}),
+      ...(removePhoto ? { removePhoto: true } : {}),
     };
     try {
       if (lab) await api.updateLab({ id: lab.id, ...data });
@@ -71,10 +101,10 @@ function LabForm({ api, lab, onClose, onSaved }) {
       title={lab ? "Modificar laboratorio" : "Nuevo laboratorio"}
       subtitle="La cuadrícula de filas y columnas son los puestos donde van los equipos."
       onClose={onClose}
-      busy={busy}
+      busy={busy || processing}
     >
       <form onSubmit={submit}>
-        <fieldset className="form-fields" disabled={busy}>
+        <fieldset className="form-fields" disabled={busy || processing}>
           <div className="form-grid">
             <label className="full-width">
               Nombre
@@ -131,6 +161,37 @@ function LabForm({ api, lab, onClose, onSaved }) {
                 rows={3}
               />
             </label>
+            <div className="full-width lab-photo-field">
+              {preview ? (
+                <img src={preview} alt="Foto del laboratorio" />
+              ) : (
+                <span className="lab-photo-empty">
+                  <Building2 size={28} /> Sin foto
+                </span>
+              )}
+              <label>
+                {preview ? "Cambiar la foto" : "Foto del laboratorio"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={choosePhoto}
+                />
+                <small className="form-hint">
+                  {processing
+                    ? "Preparando la foto…"
+                    : "Opcional. JPG, PNG o WebP; se comprime antes de subir."}
+                </small>
+              </label>
+              {preview && (
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={clearPhoto}
+                >
+                  <ImageOff size={16} /> Quitar foto
+                </button>
+              )}
+            </div>
           </div>
         </fieldset>
         {error && (
@@ -147,7 +208,7 @@ function LabForm({ api, lab, onClose, onSaved }) {
           >
             Cancelar
           </button>
-          <button className="primary" disabled={busy}>
+          <button className="primary" disabled={busy || processing}>
             {busy ? (
               <LoaderCircle size={17} className="spin" />
             ) : (
@@ -263,6 +324,7 @@ function LabDetail({ api, labId, user, onBack, onDeleted, onNavigate }) {
   const [action, setAction] = useState(null);
   const [selected, setSelected] = useState([]);
   const [placing, setPlacing] = useState(null);
+  const [confirming, setConfirming] = useState(null);
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reload, setReload] = useState(0);
@@ -308,19 +370,28 @@ function LabDetail({ api, labId, user, onBack, onDeleted, onNavigate }) {
     );
 
   async function removeSelected() {
-    if (
-      !window.confirm(
-        `¿Quitar ${chosen.length} equipo(s) de ${lab.name}? Quedarán sin puesto.`,
-      )
-    )
-      return;
-    setBusy(true);
-    setError("");
     try {
       for (const e of chosen) await api.unplaceEquipment(lab.id, e.id);
       setNotice(`${chosen.length} equipo(s) quedaron sin puesto.`);
       setSelected([]);
+    } finally {
+      // Si falla a la mitad, se ve cuáles ya salieron del laboratorio.
       setReload((n) => n + 1);
+    }
+  }
+
+  async function setActive(active) {
+    const { message } = await api.setLabActive(lab.id, active);
+    // Al deshabilitarlo ya queda el aviso fijo del laboratorio.
+    setNotice(active ? message : "");
+    setReload((n) => n + 1);
+  }
+
+  async function enable() {
+    setBusy(true);
+    setError("");
+    try {
+      await setActive(true);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -329,14 +400,35 @@ function LabDetail({ api, labId, user, onBack, onDeleted, onNavigate }) {
   }
 
   async function removeLab() {
-    if (!window.confirm(`¿Eliminar ${lab.name}?`)) return;
-    try {
-      await api.deleteLab(lab.id);
-      onDeleted();
-    } catch (e) {
-      setError(e.message);
-    }
+    await api.deleteLab(lab.id);
+    onDeleted();
   }
+
+  // Cada confirmación: qué se pregunta y qué se hace si se acepta.
+  const confirmations = {
+    deshabilitar: {
+      title: `Deshabilitar ${lab.name}`,
+      message:
+        "No recibirá equipos hasta que lo habilites otra vez. Sus datos se conservan.",
+      confirmLabel: "Deshabilitar",
+      onConfirm: () => setActive(false),
+    },
+    eliminar: {
+      title: `Eliminar ${lab.name}`,
+      message:
+        "Se borra el laboratorio con su foto y no se puede recuperar. Si solo quieres dejar de usarlo, deshabilítalo.",
+      confirmLabel: "Eliminar laboratorio",
+      danger: true,
+      onConfirm: removeLab,
+    },
+    quitar: {
+      title: `Quitar ${chosen.length} equipo(s) de ${lab.name}`,
+      message:
+        "Quedarán sin puesto, pero siguen en el catálogo. Puedes colocarlos otra vez desde un puesto libre.",
+      confirmLabel: "Quitar del laboratorio",
+      onConfirm: removeSelected,
+    },
+  };
 
   const rows = Array.from({ length: lab.rows }, (_, i) => i + 1);
   const columns = Array.from({ length: lab.columns }, (_, i) => i + 1);
@@ -359,14 +451,44 @@ function LabDetail({ api, labId, user, onBack, onDeleted, onNavigate }) {
             <button className="secondary" onClick={() => setEditing(true)}>
               <Pencil size={17} /> Modificar
             </button>
+            <button
+              className="secondary"
+              onClick={() =>
+                lab.active ? setConfirming("deshabilitar") : enable()
+              }
+              disabled={busy || (lab.active && equipment.length > 0)}
+              title={
+                lab.active && equipment.length
+                  ? "Para deshabilitarlo, el laboratorio debe estar vacío."
+                  : undefined
+              }
+            >
+              <Power size={17} /> {lab.active ? "Deshabilitar" : "Habilitar"}
+            </button>
             {!equipment.length && (
-              <button className="secondary" onClick={removeLab}>
+              <button
+                className="secondary"
+                onClick={() => setConfirming("eliminar")}
+              >
                 <Trash2 size={17} /> Eliminar
               </button>
             )}
           </div>
         )}
       </div>
+      {!lab.active && (
+        <div className="notice" role="status">
+          Este laboratorio está deshabilitado: no recibe equipos nuevos ni
+          traslados.
+        </div>
+      )}
+      {lab.photo && (
+        <img
+          className="lab-photo"
+          src={lab.photo}
+          alt={`Foto de ${lab.name}`}
+        />
+      )}
       {error && (
         <div className="error" role="alert">
           {error}
@@ -432,7 +554,7 @@ function LabDetail({ api, labId, user, onBack, onDeleted, onNavigate }) {
             ...columns.map((c) => {
               const item = bySeat.get(`${r}-${c}`);
               if (!item)
-                return manager ? (
+                return manager && lab.active ? (
                   <button
                     key={`${r}-${c}`}
                     type="button"
@@ -461,12 +583,18 @@ function LabDetail({ api, labId, user, onBack, onDeleted, onNavigate }) {
                   </span>
                   <strong>{item.code}</strong>
                   <span className="seat-name">{item.name}</span>
+                  <span className="seat-code">
+                    ESPE: {item.universityCode || "—"}
+                  </span>
+                  <span className="seat-code">
+                    Serie: {item.serialNumber || "—"}
+                  </span>
                   <span className="seat-owner">
                     {item.responsible?.name || "Sin responsable"}
                   </span>
                 </>
               );
-              const title = `${item.code} · ${item.name} · ${statusLabels[item.status]}${item.responsible ? ` · Responsable: ${item.responsible.name}` : ""}`;
+              const title = `${item.code} · ${item.name} · ESPE: ${item.universityCode || "sin registrar"} · Serie: ${item.serialNumber || "sin registrar"} · ${statusLabels[item.status]}${item.responsible ? ` · Responsable: ${item.responsible.name}` : ""}`;
               return manager ? (
                 <button
                   key={`${r}-${c}`}
@@ -513,7 +641,7 @@ function LabDetail({ api, labId, user, onBack, onDeleted, onNavigate }) {
             })}
             <button
               className="secondary"
-              onClick={removeSelected}
+              onClick={() => setConfirming("quitar")}
               disabled={busy}
             >
               {busy ? (
@@ -529,13 +657,19 @@ function LabDetail({ api, labId, user, onBack, onDeleted, onNavigate }) {
           </div>
         </div>
       )}
-      {manager && (
+      {manager && lab.active && (
         <p className="form-hint seat-help">
           Haz clic en los equipos para seleccionar uno o varios. Haz clic en un
           puesto libre para colocar un equipo. Con la selección puedes enviarlos
           a mantenimiento, trasladarlos, cambiar su responsable o darlos de
           baja; cada acción genera su acta.
         </p>
+      )}
+      {confirming && (
+        <ConfirmDialog
+          {...confirmations[confirming]}
+          onClose={() => setConfirming(null)}
+        />
       )}
       {placing && (
         <PlaceDialog
@@ -658,13 +792,18 @@ export function Labs({ api, user, onNavigate }) {
           {labs.map((lab) => (
             <button
               key={lab.id}
-              className="lab-card"
+              className={`lab-card${lab.active ? "" : " is-inactive"}`}
               onClick={() => setOpen(lab.id)}
             >
-              <span className="lab-card-icon">
-                <Building2 size={22} />
+              <span className="lab-card-cover">
+                {lab.photo ? (
+                  <img src={lab.photo} alt="" loading="lazy" />
+                ) : (
+                  <Building2 size={34} strokeWidth={1.5} />
+                )}
               </span>
               <strong>{lab.name}</strong>
+              {!lab.active && <span className="status">Deshabilitado</span>}
               <span className="lab-card-place">
                 {lab.building || "Sin ubicación registrada"}
               </span>

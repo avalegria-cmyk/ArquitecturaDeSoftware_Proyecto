@@ -15,7 +15,7 @@ JEFE = {"X-User-Id": "1", "X-User-Role": "administrador", "X-User-Name": "Jefe D
 ESTUDIANTE = {"X-User-Id": "9", "X-User-Role": "estudiante", "X-User-Name": "Ana", "X-Internal-Token": "prueba"}
 RESERVA = {
     "id": 7, "status": "aceptado", "purpose": "Práctica de redes", "startsAt": "2026-12-18T14:00:00Z", "endsAt": "2026-12-18T16:00:00Z",
-    "requester": {"name": "Ana Pérez", "email": "ana@espe.edu.ec"}, "teacher": {"name": "Docente Demo"},
+    "requester": {"name": "Ana Pérez", "email": "ana@espe.edu.ec"}, "teacher": {"name": "Docente Demo", "email": "docente@espe.edu.ec"},
     "equipment": {"code": "LAP-001", "name": "Laptop", "category": "Laptops", "location": "Laboratorio 1"},
     "createdAt": "2026-12-16T15:00:00Z",
     # Misma forma que GET /internal/reservations/:id de Reservas.
@@ -159,11 +159,17 @@ def test_pdf_muestra_la_aprobacion_de_cada_etapa():
     texto = b"".join(lector.root["/Pages"]["/Kids"][i]["/Contents"].data for i in range(int(lector.root["/Pages"]["/Count"])))
     for esperado in (b"Docente Demo", b"Jefe Demo", b"Tecnico Demo", b"Aprobado", b"Revisado"):
         assert esperado in texto
+    # Cada dato de la solicitud va en su propia fila (hora de Ecuador, UTC-5).
+    for esperado in (b"Nombres del solicitante", b"Correo del solicitante", b"ana@espe.edu.ec", b"Correo del docente",
+                     b"docente@espe.edu.ec", b"Fecha de inicio", b"Hora de inicio", b"09:00", b"Fecha de fin",
+                     b"Hora de fin", b"11:00", b"18/12/2026", b"Fecha de solicitud", b"Hora de solicitud", b"16/12/2026", b"10:00"):
+        assert esperado in texto, esperado
+    assert b"Periodo de uso" not in texto
     assert b"Pendiente" not in texto
     assert [e.nombre for e in espacios] == ["elaborado", "aprobado"]
 
 
-def test_acta_de_traslado_la_genera_quien_hizo_la_accion_y_la_aprueba_el_jefe(cliente, ca):
+def test_acta_la_genera_quien_hizo_la_accion_y_la_aprueba_el_otro_rol(cliente, ca):
     assert cliente.post("/api/v1/documents", headers=TECNICO, json={"movementId": 4}).status_code == 403
     assert cliente.post("/api/v1/documents", headers=JEFE, json={"movementId": 999}).status_code == 404
     pendientes = cliente.get("/api/v1/documents/movements", headers=JEFE).json()["movements"]
@@ -174,14 +180,20 @@ def test_acta_de_traslado_la_genera_quien_hizo_la_accion_y_la_aprueba_el_jefe(cl
     doc = r.json()["document"]
     assert doc["folio"].startswith("ATR-") and doc["movementId"] == 4 and doc["reservationId"] is None
     assert doc["spaces"][0]["label"] == "Elaborado por: Jefe de laboratorio"
+    assert doc["spaces"][1]["label"] == "Aprobado por: Técnico de laboratorio"
+    assert doc["spaces"][1]["role"] == "encargado"
     assert cliente.post("/api/v1/documents", headers=JEFE, json={"movementId": 4}).status_code == 409
     assert [m["id"] for m in cliente.get("/api/v1/documents/movements", headers=JEFE).json()["movements"]] == [5]
 
-    # El jefe firma los dos espacios: hizo la acción y además la aprueba.
+    # El jefe hizo la acción y la elabora; no puede aprobarla él mismo: la aprueba el técnico.
     cargar(cliente, JEFE, g.p12("JEFE DEMO", "1700000002", *ca))
+    cargar(cliente, TECNICO, g.p12("TECNICO DEMO", "1700000001", *ca))
     url = f"/api/v1/documents/{doc['id']}/signatures"
     assert cliente.post(url, headers=JEFE, json={"space": "elaborado", "password": CLAVE}).status_code == 200
-    r = cliente.post(url, headers=JEFE, json={"space": "aprobado", "password": CLAVE})
+    propio = cliente.post(url, headers=JEFE, json={"space": "aprobado", "password": CLAVE})
+    assert propio.status_code == 403 and "no puede aprobarlo" in propio.json()["message"]
+    assert cliente.get(f"/api/v1/documents/{doc['id']}", headers=JEFE).json()["document"]["canSign"] is False
+    r = cliente.post(url, headers=TECNICO, json={"space": "aprobado", "password": CLAVE})
     assert r.json()["document"]["status"] == "firmado"
     assert "Acción registrada" in cliente.get(f"/api/v1/verification/{doc['folio']}").text
 
@@ -199,6 +211,11 @@ def test_pdf_del_acta_lista_equipos_con_ubicacion_y_responsable():
     for esperado in (b"ACTA DE TRASLADO", b"LAP-001", b"Kevin Chuquitarco", b"A1", b"Laboratorio 6", b"B2", b"Reorganizaci", b"cnico de laboratorio"):
         assert esperado in texto, esperado
     assert [e.nombre for e in espacios] == ["elaborado", "aprobado"]
+    # Lo elaboró el técnico: aprueba el jefe. Si lo elabora el jefe, aprueba el técnico.
+    assert b"Jefe de laboratorio" in texto
+    del_jefe, _ = pdf.acta(MOVIMIENTO, "ATR-2026-00002", "http://localhost/v", datetime.now(timezone.utc), "administrador")
+    texto_jefe = PdfFileReader(BytesIO(del_jefe)).root["/Pages"]["/Kids"][0]["/Contents"].data
+    assert b"Jefe de laboratorio" in texto_jefe and b"cnico de laboratorio" in texto_jefe
 
 
 def _apariencia(pdf: bytes, campo: str) -> bytes:
@@ -237,3 +254,11 @@ def test_firma_oculta_queda_firmada_y_verificable_sin_sello(cliente, ca):
     assert visible.count(b" re") > 50 and oculto.count(b" re") < 5 and b"Tj" not in oculto.replace(b"( ) Tj", b"")
     verif = cliente.get(f"/api/v1/verification/{doc['folio']}?format=json").json()
     assert all(s["intact"] for s in verif["signatures"])
+
+
+def test_nombre_largo_del_sello_pasa_a_otra_linea():
+    from services.firmar import nombre_en_lineas
+
+    assert nombre_en_lineas("JAVIER JOSE CEVALLOS FARIAS") == "JAVIER JOSE CEVALLOS FARIAS"
+    assert nombre_en_lineas("JEFE DE LABORATORIO DEMO UNIEQUIPOS") == "JEFE DE LABORATORIO DEMO\nUNIEQUIPOS"
+    assert all(len(linea) <= 28 for linea in nombre_en_lineas("KEVIN JAIR CHUQUITARCO VELASCO").split("\n"))

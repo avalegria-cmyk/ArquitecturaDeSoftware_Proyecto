@@ -24,7 +24,7 @@ function dataUrl(blob) {
     reader.readAsDataURL(blob);
   });
 }
-export async function preparePhoto(file) {
+export async function preparePhoto(file, maxSide = 2560) {
   if (!file || !["image/jpeg", "image/png", "image/webp"].includes(file.type))
     throw new Error("Usa la cámara o selecciona una foto JPG, PNG o WebP.");
   if (file.size > 25 * 1024 * 1024)
@@ -40,7 +40,7 @@ export async function preparePhoto(file) {
     );
   }
   try {
-    const ratio = Math.min(1, 2560 / Math.max(bitmap.width, bitmap.height));
+    const ratio = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bitmap.width * ratio);
     canvas.height = Math.round(bitmap.height * ratio);

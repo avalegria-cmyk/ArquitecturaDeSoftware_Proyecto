@@ -2,7 +2,22 @@
 
 Sistema universitario de inventario, reservas, aprobaciones, préstamos, mantenimiento y reportes. Proyecto del Grupo 3 para Arquitectura de Software (Unidad 2).
 
-El proyecto empezó como un **monolito** (PHP 8.4 con Clean Architecture y una sola base MySQL de 11 tablas). En esta versión se descompuso en **7 microservicios**, cada uno con su propio lenguaje y su propia base de datos, detrás de un **API Gateway**.
+El proyecto empezó como un **monolito** (PHP 8.4 con Clean Architecture y una sola base MySQL de 11 tablas). En esta versión se descompuso en **8 microservicios**, cada uno con su propio lenguaje y su propia base de datos, detrás de un **API Gateway**.
+
+## Problemática
+
+La universidad presta a estudiantes y docentes computadoras, laptops, proyectores, cámaras y equipos de laboratorio. Antes de UniEquipos los préstamos se anotaban en registros manuales o se pedían por mensajes, y nadie sabía con certeza qué equipo estaba disponible, quién lo tenía, hasta cuándo ni en qué estado debía volver. Eso causaba problemas concretos:
+
+- Se prestaban equipos que debían estar en reparación.
+- Dos personas reservaban el mismo equipo en horarios que se cruzaban.
+- No quedaba historial de daños, devoluciones ni mantenimientos.
+- La ubicación de cada computadora era un texto libre y las actas se firmaban en papel.
+
+Afecta a los estudiantes, que necesitan el equipo para sus prácticas; a los docentes, que responden por el uso que les dan sus estudiantes; y al jefe y al técnico de laboratorio, que responden por el inventario.
+
+**Qué aporta UniEquipos.** Reservas con horario aprobadas por el docente, el jefe y el técnico de laboratorio; rechazo automático de horarios que se cruzan; foto obligatoria al entregar y al devolver; revisión de mantenimiento antes de que un equipo vuelva a prestarse; laboratorios organizados por puestos con códigos ESPE y de serie únicos; actas en PDF con firma electrónica PAdES y verificación por QR; horas de uso y vida útil por equipo; y avisos en tiempo real.
+
+**Por qué microservicios.** La primera versión era un monolito: cualquier cambio obligaba a desplegar todo, un reporte pesado volvía lento el inicio de sesión y, si la API o la base fallaban, se caía el sistema completo. Separarlo por dominio permite desplegar y escalar cada servicio por su cuenta, aislar los fallos y elegir para cada uno el lenguaje y la base que mejor le sirven.
 
 ## Arquitectura
 
@@ -27,7 +42,7 @@ identidad_db  catalogo_db    reservas_db  prestamos_db mantenimiento.db  reporte
 |---|---|---|---|
 | `api-gateway` | Java 21, Spring Cloud Gateway, Resilience4j | Punto único de entrada | — |
 | `servicio_identidad` | PHP 8.4 (Clean Architecture del monolito) | Login con JWT en cookie, sesiones, contraseñas, usuarios | `users`, `auth_sessions` |
-| `servicio_catalogo` | AdonisJS 7 + Mongoose | Equipos (código, estado, fecha de ingreso y docente responsable), imágenes, laboratorios con su cuadrícula tipo butacas y acciones en lote | `equipment`, `equipment_images`, `labs`, `movements`, `counters` |
+| `servicio_catalogo` | AdonisJS 7 + Mongoose | Equipos (código de inventario, código de la universidad, número de serie, categoría de una lista fija, estado, fecha de ingreso, laboratorio y puesto, y responsable: jefe o técnico de laboratorio), imágenes, laboratorios con su foto y su cuadrícula tipo butacas, y acciones en lote | `equipment`, `equipment_images`, `labs`, `lab_images`, `movements`, `counters` |
 | `servicio_reservas` | NestJS 12 + pg | Solicitudes con horario y aprobación en 3 fases | `reservations`, `reservation_events` |
 | `servicio_prestamos` | Rust (Axum + SQLx) | Inicio y devolución con foto de evidencia | `loans`, `loan_photos` |
 | `servicio_mantenimiento` | Bun + Fastify + `bun:sqlite` | Revisión de equipos devueltos y reportes de daño | `maintenance_reviews`, `damage_reports` |
@@ -39,9 +54,9 @@ identidad_db  catalogo_db    reservas_db  prestamos_db mantenimiento.db  reporte
 
 **Firma electrónica.** Cada usuario carga su `.p12` en **Mi perfil**. El archivo se guarda cifrado (AES-GCM con `DOCUMENTOS_CLAVE`) y la contraseña nunca se guarda: se pide en cada firma y, si no abre el `.p12`, no se firma (5 intentos fallidos bloquean 10 minutos). El documento tiene dos espacios al final: a la izquierda firma el técnico que lo elaboró y a la derecha el jefe de laboratorio, en ese orden.
 
-**Laboratorios.** Cada laboratorio es una cuadrícula de filas (A, B, C…) y columnas, como las butacas de un cine. Cada equipo ocupa un puesto y su ubicación pasa a ser el laboratorio. El técnico y el jefe colocan equipos y seleccionan uno o varios; los demás roles solo consultan.
+**Laboratorios.** Cada laboratorio es una cuadrícula de filas (A, B, C…) y columnas, como las butacas de un cine. Cada equipo ocupa un puesto y su ubicación pasa a ser el laboratorio. El técnico y el jefe colocan equipos y seleccionan uno o varios; los demás roles solo consultan. Cada laboratorio puede tener una foto, que se sube al crearlo o modificarlo y aparece en su tarjeta. Un laboratorio vacío se puede deshabilitar: se conserva, pero no recibe equipos hasta que se habilite otra vez.
 
-**Acciones en lote y actas.** Con los equipos seleccionados se puede enviar a mantenimiento, trasladar a otro laboratorio, cambiar el docente responsable o dar de baja. Catálogo valida todos los equipos antes de cambiar alguno y guarda el movimiento con el antes y el después de cada uno (colección `movements`). Con ese movimiento, Documentos genera el acta en PDF (folios AMT, ATR, ACR e IBJ) con la tabla de equipos, su ubicación y su responsable. La firma con su `.p12` quien hizo la acción y la aprueba el jefe de laboratorio. Las acciones que se quedaron sin acta aparecen en **Documentos** para generarla después.
+**Acciones en lote y actas.** Con los equipos seleccionados se puede enviar a mantenimiento, trasladar a otro laboratorio, cambiar el responsable (jefe o técnico de laboratorio) o dar de baja. Catálogo valida todos los equipos antes de cambiar alguno y guarda el movimiento con el antes y el después de cada uno (colección `movements`). Con ese movimiento, Documentos genera el acta en PDF (folios AMT, ATR, ACR e IBJ) con la tabla de equipos, su ubicación y su responsable. La firma con su `.p12` quien hizo la acción y la aprueba siempre el otro rol: si la hizo el jefe, el técnico, y si la hizo el técnico, el jefe. Nadie puede aprobar lo que él mismo elaboró. Las acciones que se quedaron sin acta aparecen en **Documentos** para generarla después.
 
 **Inicio con estadísticas y aviso de vida útil.** El técnico y el jefe ven en Inicio las estadísticas de todos los equipos, de un laboratorio o de los equipos que elijan: horas de uso, préstamos y sus horas, revisiones, reportes de daño, vida útil y los préstamos de los últimos 6 meses (`GET /api/v1/reports/stats`). Cuando un equipo cumple sus 5 años de vida útil (o pasa del 90 %), aparece un aviso con los pasos a seguir y el botón **Generar informe de baja**, que da de baja los equipos elegidos y crea el acta IBJ para firmar.
 

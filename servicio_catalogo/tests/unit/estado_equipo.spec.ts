@@ -1,6 +1,6 @@
 import { test } from '@japa/runner'
 import { estadoDeshabilitado, estadoTrasDevolucion, siguienteEstado } from '#services/estado_equipo'
-import { prefijo } from '#services/codigo_equipo'
+import { CATEGORIAS, prefijo } from '#services/codigo_equipo'
 import { medidasJpeg } from '#services/foto'
 
 test.group('Reglas del catálogo', () => {
@@ -26,6 +26,13 @@ test.group('Reglas del catálogo', () => {
     assert.equal(prefijo('Cámaras'), 'CAM')
     assert.equal(prefijo('Laptops'), 'LAP')
     assert.equal(prefijo('Otra'), 'EQ')
+  })
+
+  test('cada categoría de la lista tiene su prefijo', ({ assert }) => {
+    assert.deepEqual(
+      CATEGORIAS.map((c) => prefijo(c)),
+      ['ESC', 'LAP', 'CAM', 'PRO', 'IOT', 'AV', 'LAB', 'EQ']
+    )
   })
 
   test('lee las medidas de un JPEG', ({ assert }) => {

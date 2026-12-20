@@ -60,7 +60,7 @@ const codeCounters = {};
 function nextEquipmentCode(category) {
   const prefix =
     {
-      computadoras: "LAP",
+      computadoras: "ESC",
       laptops: "LAP",
       cámaras: "CAM",
       camaras: "CAM",
@@ -86,10 +86,22 @@ const soloSistema = async () => {
 };
 export const demoApi = {
   usage: async () => ({ equipment: [], rules: {} }),
-  equipmentTeachers: async () => ({
-    teachers: users
-      .filter((u) => u.role === "docente")
-      .map(({ id, name }) => ({ id, name })),
+  equipmentResponsibles: async () => ({
+    responsibles: users
+      .filter((u) => ["administrador", "encargado"].includes(u.role))
+      .map(({ id, name, role }) => ({ id, name, role })),
+  }),
+  equipmentCategories: async () => ({
+    categories: [
+      "Computadoras",
+      "Laptops",
+      "Cámaras",
+      "Proyectores",
+      "IoT y electrónica",
+      "Audiovisuales",
+      "Equipos de laboratorio",
+      "Otros",
+    ],
   }),
   labs: async () => ({ labs: [] }),
   lab: soloSistema,

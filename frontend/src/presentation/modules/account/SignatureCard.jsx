@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { FileKey2, LoaderCircle, Trash2, Upload } from "lucide-react";
+import { ConfirmDialog } from "../../components/ConfirmDialog.jsx";
 
 const fecha = (iso) => (iso ? new Date(iso).toLocaleDateString("es-EC") : "—");
 
@@ -11,6 +12,7 @@ export function SignatureCard({ api }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const input = useRef(null);
 
   useEffect(() => {
@@ -45,19 +47,10 @@ export function SignatureCard({ api }) {
   }
 
   async function remove() {
-    if (busy || !window.confirm("¿Eliminar la firma electrónica cargada?"))
-      return;
-    setBusy(true);
+    const result = await api.deleteSignature();
+    setSignature(null);
     setError("");
-    try {
-      const result = await api.deleteSignature();
-      setSignature(null);
-      setNotice(result.message);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
+    setNotice(result.message);
   }
 
   return (
@@ -148,7 +141,7 @@ export function SignatureCard({ api }) {
                 <button
                   type="button"
                   className="secondary"
-                  onClick={remove}
+                  onClick={() => setConfirming(true)}
                   disabled={busy}
                 >
                   <Trash2 size={18} /> Eliminar
@@ -157,6 +150,16 @@ export function SignatureCard({ api }) {
             </div>
           </fieldset>
         </form>
+      )}
+      {confirming && (
+        <ConfirmDialog
+          title="Eliminar la firma electrónica"
+          message="No podrás firmar documentos hasta que cargues otro archivo .p12. Los documentos ya firmados no cambian."
+          confirmLabel="Eliminar firma"
+          danger
+          onConfirm={remove}
+          onClose={() => setConfirming(false)}
+        />
       )}
     </section>
   );

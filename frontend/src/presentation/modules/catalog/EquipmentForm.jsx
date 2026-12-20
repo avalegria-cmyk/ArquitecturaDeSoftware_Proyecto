@@ -11,7 +11,33 @@ const initial = {
   description: "",
   entryDate: "",
   responsibleId: "",
+  universityCode: "",
+  serialNumber: "",
+  labId: "",
+  seat: "",
 };
+// Respaldo por si no se puede leer la lista del catálogo (es la misma que valida el servidor).
+const CATEGORIES = [
+  "Computadoras",
+  "Laptops",
+  "Cámaras",
+  "Proyectores",
+  "IoT y electrónica",
+  "Audiovisuales",
+  "Equipos de laboratorio",
+  "Otros",
+];
+const PREFIX = {
+  Computadoras: "ESC",
+  Laptops: "LAP",
+  Cámaras: "CAM",
+  Proyectores: "PRO",
+  "IoT y electrónica": "IOT",
+  Audiovisuales: "AV",
+  Laboratorio: "LAB",
+  "Equipos de laboratorio": "LAB",
+};
+const seatName = (row, column) => `${String.fromCharCode(64 + row)}${column}`;
 // Fecha de hoy en Ecuador (AAAA-MM-DD) para el campo de ingreso.
 const today = () =>
   new Date().toLocaleDateString("en-CA", { timeZone: "America/Guayaquil" });
@@ -29,7 +55,9 @@ export function EquipmentForm({
             key,
             key === "responsibleId"
               ? String(equipment.responsible?.id ?? "")
-              : (equipment[key] ?? ""),
+              : key === "labId" || key === "seat"
+                ? ""
+                : (equipment[key] ?? ""),
           ]),
         )
       : { ...initial, entryDate: today() },
@@ -42,28 +70,67 @@ export function EquipmentForm({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [teachers, setTeachers] = useState(null);
+  const [responsibles, setResponsibles] = useState(null);
+  const [categoryList, setCategoryList] = useState(CATEGORIES);
+  const [labs, setLabs] = useState(null);
+  const [freeSeats, setFreeSeats] = useState(null);
   useEffect(() => {
     let active = true;
     api
-      .equipmentTeachers()
-      .then((r) => active && setTeachers(r.teachers))
-      .catch((e) => active && (setTeachers([]), setError(e.message)));
+      .equipmentResponsibles()
+      .then((r) => active && setResponsibles(r.responsibles))
+      .catch((e) => active && (setResponsibles([]), setError(e.message)));
+    api
+      .equipmentCategories()
+      .then((r) => active && setCategoryList(r.categories))
+      .catch(() => {});
+    if (!equipment)
+      api
+        .labs()
+        .then(
+          (r) => active && setLabs(r.labs.filter((l) => l.active !== false)),
+        )
+        .catch((e) => active && (setLabs([]), setError(e.message)));
     return () => {
       active = false;
     };
-  }, [api]);
-  const categories = [
-    ...new Set([
-      "Computadoras",
-      "Cámaras",
-      "Proyectores",
-      "IoT y electrónica",
-      "Audiovisuales",
-      "Laboratorio",
-      ...items.map((e) => e.category),
-    ]),
-  ];
+  }, [api, equipment]);
+  // Puestos libres del laboratorio elegido; se propone el primero.
+  useEffect(() => {
+    if (!form.labId) {
+      setFreeSeats(null);
+      return;
+    }
+    let active = true;
+    setFreeSeats(null);
+    api
+      .lab(form.labId)
+      .then(({ lab, equipment: placed }) => {
+        if (!active) return;
+        const taken = new Set(
+          placed.map((e) => `${e.seat.row}-${e.seat.column}`),
+        );
+        const free = [];
+        for (let row = 1; row <= lab.rows; row++)
+          for (let column = 1; column <= lab.columns; column++)
+            if (!taken.has(`${row}-${column}`))
+              free.push({ key: `${row}-${column}`, row, column });
+        setFreeSeats(free);
+        setForm((f) => ({ ...f, seat: free[0]?.key ?? "" }));
+      })
+      .catch((e) => active && (setFreeSeats([]), setError(e.message)));
+    return () => {
+      active = false;
+    };
+  }, [api, form.labId]);
+  // Al editar, un equipo antiguo puede tener una categoría que ya no está en la lista.
+  const categories =
+    equipment && !categoryList.includes(equipment.category)
+      ? [equipment.category, ...categoryList]
+      : categoryList;
+  // Las computadoras y laptops siempre se registran con sus dos códigos.
+  const codesRequired =
+    !equipment && ["Computadoras", "Laptops"].includes(form.category);
   const update = (event) =>
     setForm({ ...form, [event.target.name]: event.target.value });
   async function submit(event) {
@@ -72,9 +139,10 @@ export function EquipmentForm({
     setBusy(true);
     setError("");
     try {
+      const { labId, seat, ...fields } = form;
       const payload = {
         ...Object.fromEntries(
-          Object.entries(form)
+          Object.entries(fields)
             .map(([key, value]) => [key, value.trim()])
             .filter(
               ([key, value]) =>
@@ -86,6 +154,18 @@ export function EquipmentForm({
         ),
         photos: photos.map((photo) => photo.base64),
       };
+      // Vacío: al crear no se envía y al editar se borra el código guardado.
+      for (const key of ["universityCode", "serialNumber"])
+        if (!payload[key]) {
+          if (equipment) payload[key] = null;
+          else delete payload[key];
+        }
+      if (!equipment) {
+        const [row, column] = seat.split("-").map(Number);
+        delete payload.location;
+        payload.labId = Number(labId);
+        payload.seat = { row, column };
+      }
       if (equipment) {
         await api.updateEquipment({
           ...payload,
@@ -142,13 +222,45 @@ export function EquipmentForm({
                   equipment && equipment.category === form.category
                     ? equipment.code
                     : form.category
-                      ? `${{ Computadoras: "LAP", Laptops: "LAP", Cámaras: "CAM", Proyectores: "PRO", "IoT y electrónica": "IOT", Audiovisuales: "AV", Laboratorio: "LAB" }[form.category] || "EQ"}-Automático`
-                      : "Selecciona primero el tipo o categoría"
+                      ? `${PREFIX[form.category] || "EQ"}-Automático`
+                      : "Selecciona primero la categoría"
                 }
               />
               <small>
                 El consecutivo definitivo se asigna al guardar. Si cambias la
                 categoría se genera un código de esa categoría.
+              </small>
+            </label>
+            <label>
+              Código de la universidad
+              <input
+                name="universityCode"
+                value={form.universityCode}
+                onChange={update}
+                placeholder="35067397"
+                maxLength={60}
+                required={codesRequired}
+                aria-describedby="university-code-help"
+              />
+              <small id="university-code-help" className="form-hint">
+                El número de la etiqueta de la ESPE.
+                {!codesRequired && " Opcional."}
+              </small>
+            </label>
+            <label>
+              Número de serie
+              <input
+                name="serialNumber"
+                value={form.serialNumber}
+                onChange={update}
+                placeholder="El «Serial No.» del fabricante"
+                maxLength={60}
+                required={codesRequired}
+                aria-describedby="serial-number-help"
+              />
+              <small id="serial-number-help" className="form-hint">
+                Está en la etiqueta de fábrica, detrás del equipo.
+                {!codesRequired && " Opcional."}
               </small>
             </label>
             <label>
@@ -163,21 +275,20 @@ export function EquipmentForm({
               />
             </label>
             <label>
-              Tipo o categoría
-              <input
+              Categoría
+              <select
                 name="category"
                 value={form.category}
                 onChange={update}
-                list="equipment-categories"
-                placeholder="Selecciona o escribe una categoría"
-                maxLength={60}
                 required
-              />
-              <datalist id="equipment-categories">
+              >
+                <option value="">Selecciona la categoría</option>
                 {categories.map((c) => (
-                  <option value={c} key={c} />
+                  <option value={c} key={c}>
+                    {c}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </label>
             <label>
               {equipment ? "Estado del equipo" : "Estado inicial"}
@@ -218,36 +329,112 @@ export function EquipmentForm({
               </small>
             </label>
             <label>
-              Docente responsable
+              Responsable
               <select
                 name="responsibleId"
                 value={form.responsibleId}
                 onChange={update}
                 required={!equipment || !equipment.responsible}
+                aria-describedby="responsible-help"
               >
                 <option value="">
-                  {teachers === null
-                    ? "Cargando docentes…"
-                    : "Selecciona el docente a cargo"}
+                  {responsibles === null
+                    ? "Cargando responsables…"
+                    : "Selecciona quién está a cargo"}
                 </option>
-                {(teachers || []).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
+                {equipment?.responsible &&
+                  responsibles &&
+                  !responsibles.some(
+                    (r) => r.id === equipment.responsible.id,
+                  ) && (
+                    <option value={equipment.responsible.id}>
+                      {equipment.responsible.name} (actual)
+                    </option>
+                  )}
+                {(responsibles || []).map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} ·{" "}
+                    {r.role === "administrador"
+                      ? "Jefe de laboratorio"
+                      : "Técnico de laboratorio"}
                   </option>
                 ))}
               </select>
+              <small id="responsible-help" className="form-hint">
+                El jefe o un técnico de laboratorio.
+              </small>
             </label>
-            <label className="full-width">
-              Ubicación
-              <input
-                name="location"
-                value={form.location}
-                onChange={update}
-                placeholder="Laboratorio de electrónica"
-                maxLength={120}
-                required
-              />
-            </label>
+            {equipment ? (
+              <label className="full-width">
+                Ubicación
+                <input
+                  readOnly
+                  value={
+                    equipment.seat
+                      ? `${equipment.location} · puesto ${seatName(equipment.seat.row, equipment.seat.column)}`
+                      : equipment.location
+                  }
+                  aria-describedby="location-help"
+                />
+                <small id="location-help" className="form-hint">
+                  Para cambiarlo de laboratorio usa <b>Trasladar</b> en
+                  Laboratorios; así queda el acta.
+                </small>
+              </label>
+            ) : (
+              <>
+                <label>
+                  Ubicación (laboratorio)
+                  <select
+                    name="labId"
+                    value={form.labId}
+                    onChange={update}
+                    required
+                  >
+                    <option value="">
+                      {labs === null
+                        ? "Cargando laboratorios…"
+                        : "Selecciona el laboratorio"}
+                    </option>
+                    {(labs || []).map((l) => (
+                      <option
+                        key={l.id}
+                        value={l.id}
+                        disabled={l.equipment.total >= l.seats}
+                      >
+                        {l.name} · {l.seats - l.equipment.total} puesto(s)
+                        libre(s)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Puesto
+                  <select
+                    name="seat"
+                    value={form.seat}
+                    onChange={update}
+                    required
+                    disabled={!form.labId || !freeSeats?.length}
+                  >
+                    {!form.labId && (
+                      <option value="">Elige primero el laboratorio</option>
+                    )}
+                    {form.labId && freeSeats === null && (
+                      <option value="">Cargando puestos…</option>
+                    )}
+                    {freeSeats?.length === 0 && (
+                      <option value="">No hay puestos libres</option>
+                    )}
+                    {(freeSeats || []).map((s) => (
+                      <option key={s.key} value={s.key}>
+                        {seatName(s.row, s.column)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            )}
             <label className="full-width">
               Descripción y condición
               <textarea

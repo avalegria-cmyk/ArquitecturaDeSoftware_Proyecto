@@ -94,7 +94,8 @@ paths:
       description: |
         - Con `reservationId`: solicitud aprobada de préstamo (solo el técnico de laboratorio).
         - Con `movementId`: acta de una acción en lote de Catálogo (mantenimiento, traslado, cambio de
-          responsable o baja). La genera quien hizo la acción; firma a la izquierda y el jefe de laboratorio aprueba.
+          responsable o baja). La genera quien hizo la acción y firma a la izquierda; aprueba el otro rol
+          (si la elaboró el jefe, el técnico; si la elaboró el técnico, el jefe).
       requestBody:
         required: true
         content:
@@ -217,8 +218,9 @@ paths:
       tags: [Documentos]
       summary: Firmar en un espacio del documento
       description: |
-        `elaborado` lo firma quien generó el documento; `aprobado`, el jefe de laboratorio y solo
-        después. Con `visible: false` el PDF queda firmado (PAdES) y verificable, pero el recuadro no muestra
+        `elaborado` lo firma quien generó el documento; `aprobado`, el otro rol (en la solicitud, el jefe;
+        en un acta, el jefe o el técnico según quién la elaboró) y solo después. Quien elaboró el documento
+        no puede aprobarlo (403). Con `visible: false` el PDF queda firmado (PAdES) y verificable, pero el recuadro no muestra
         el sello con el QR. La contraseña se usa en memoria y nunca se guarda. Después de 5 contraseñas
         incorrectas en 10 minutos se bloquea la firma por 10 minutos (429).
       parameters: [{ $ref: '#/components/parameters/Id' }]

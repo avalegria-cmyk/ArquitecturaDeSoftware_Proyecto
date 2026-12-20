@@ -15,6 +15,10 @@ const mensajes = new SimpleMessagesProvider({
   'columns.number': `Indica cuántas columnas tiene (1 a ${MAX_COLUMNAS}).`,
   'columns.min': `Indica cuántas columnas tiene (1 a ${MAX_COLUMNAS}).`,
   'columns.max': `Indica cuántas columnas tiene (1 a ${MAX_COLUMNAS}).`,
+  'photo.string': 'La foto del laboratorio no es válida.',
+  'active.required': 'Indica si el laboratorio queda habilitado.',
+  'active.boolean': 'Indica si el laboratorio queda habilitado.',
+  'removePhoto.boolean': 'Indica si se quita la foto del laboratorio.',
   'equipmentId.required': 'Selecciona un equipo.',
   'equipmentId.number': 'Selecciona un equipo válido.',
   'row.number': 'Selecciona un puesto válido.',
@@ -29,6 +33,9 @@ export const validarLaboratorio = vine.create({
   description: vine.string().trim().maxLength(500).optional(),
   rows: vine.number().withoutDecimals().min(1).max(MAX_FILAS),
   columns: vine.number().withoutDecimals().min(1).max(MAX_COLUMNAS),
+  // JPEG en base64. Al editar, si no llega se conserva la foto actual.
+  photo: vine.string().optional(),
+  removePhoto: vine.boolean().optional(),
 })
 validarLaboratorio.messagesProvider = mensajes
 
@@ -38,3 +45,6 @@ export const validarPuesto = vine.create({
   column: vine.number().withoutDecimals().min(1),
 })
 validarPuesto.messagesProvider = mensajes
+
+export const validarEstadoLaboratorio = vine.create({ active: vine.boolean({ strict: true }) })
+validarEstadoLaboratorio.messagesProvider = mensajes

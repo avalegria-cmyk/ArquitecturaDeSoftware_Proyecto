@@ -1,5 +1,12 @@
 import { RealtimeContext } from "./components/RealtimeContext.jsx";
-import { lazy, Suspense, useEffect, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   LayoutDashboard,
   Boxes,
@@ -23,6 +30,9 @@ import {
 } from "lucide-react";
 import { roles, modulesFor } from "../domain/roles.js";
 import { Brand } from "./components/Brand.jsx";
+import { ApprovalAlert } from "./components/ApprovalAlert.jsx";
+import { newArrivals, pendingDecisions } from "../application/approvals.js";
+import { playChime, prepareChime } from "../infrastructure/chime.js";
 import { Login } from "./modules/account/Login.jsx";
 import { Dashboard } from "./modules/dashboard/Dashboard.jsx";
 import { Catalog, EquipmentDetail } from "./modules/catalog/Catalog.jsx";
@@ -153,6 +163,40 @@ export function App({ api, demo }) {
       setLiveStatus,
     );
   }, [api, user?.id]);
+  // Aviso con sonido cuando llega una solicitud que espera mi decisión.
+  const knownApprovals = useRef(null);
+  const [pendingApprovals, setPendingApprovals] = useState(0);
+  const [approvalAlert, setApprovalAlert] = useState(null);
+  const closeApprovalAlert = useCallback(() => setApprovalAlert(null), []);
+  useEffect(() => prepareChime(), []);
+  useEffect(() => {
+    knownApprovals.current = null;
+    setPendingApprovals(0);
+    setApprovalAlert(null);
+  }, [user?.id]);
+  useEffect(() => {
+    if (!user || !modulesFor(user.role).includes("aprobaciones")) return;
+    let active = true;
+    api
+      .approvals()
+      .then(({ reservations }) => {
+        if (!active) return;
+        const pending = pendingDecisions(reservations);
+        const arrivals = newArrivals(knownApprovals.current, pending);
+        knownApprovals.current = new Set(pending.map((r) => r.id));
+        setPendingApprovals(pending.length);
+        if (arrivals.length) {
+          playChime();
+          setApprovalAlert(arrivals);
+        }
+      })
+      .catch(() => {
+        // El aviso es un extra: si falla, la página de aprobaciones sigue igual.
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, user?.id, user?.role, liveRevision]);
   useEffect(() => {
     if (!user) return;
     let active = true;
@@ -289,6 +333,14 @@ export function App({ api, demo }) {
               >
                 <Icon size={19} />
                 <span>{label}</span>
+                {k === "aprobaciones" && pendingApprovals > 0 && (
+                  <span
+                    className="nav-count"
+                    aria-label={`${pendingApprovals} por aprobar`}
+                  >
+                    {pendingApprovals}
+                  </span>
+                )}
                 {pending[k] && (
                   <i className="pending-dot" title="Próxima etapa" />
                 )}
@@ -364,6 +416,16 @@ export function App({ api, demo }) {
         </header>
         <main>
           <RealtimeContext.Provider value={liveRevision}>
+            {approvalAlert && (
+              <ApprovalAlert
+                arrivals={approvalAlert}
+                onOpen={() => {
+                  setApprovalAlert(null);
+                  navigate("aprobaciones");
+                }}
+                onClose={closeApprovalAlert}
+              />
+            )}
             {liveStatus === "reconnecting" && (
               <div className="form-hint" role="status">
                 Reconectando…

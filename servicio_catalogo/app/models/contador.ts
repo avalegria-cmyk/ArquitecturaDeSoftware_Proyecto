@@ -1,6 +1,6 @@
 import mongoose, { Schema } from 'mongoose'
 
-/** Secuencias atómicas: ids numéricos y correlativos de código (LAP-001, CAM-002...). */
+/** Secuencias atómicas: ids numéricos y correlativos de código (ESC-001, CAM-002...). */
 const contadorSchema = new Schema(
   { _id: String, seq: Number },
   { collection: 'counters', versionKey: false }

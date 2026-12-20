@@ -4,6 +4,7 @@ Cada firma se agrega de forma incremental: las firmas anteriores siguen siendo v
 """
 import io
 import logging
+import textwrap
 
 from pyhanko.pdf_utils.font.basic import SimpleFontEngineFactory
 from pyhanko.pdf_utils.incremental_writer import IncrementalPdfFileWriter
@@ -18,7 +19,7 @@ from services.certificados import FirmaInvalida
 from services.pdf import Espacio
 
 ESTILO = QRStampStyle(
-    stamp_text="Firmado electrónicamente por:\n%(signer)s\nFecha: %(ts)s",
+    stamp_text="Firmado electrónicamente por:\n%(firmante)s\nFecha: %(ts)s",
     timestamp_format="%d/%m/%Y %H:%M",
     border_width=0,
     background=None,
@@ -28,6 +29,15 @@ ESTILO = QRStampStyle(
 SIN_SELLO = TextStampStyle(stamp_text=" ", border_width=0, background=None)
 # Los .p12 de prueba no tienen una cadena reconocida: se omiten esos avisos en los logs.
 logging.getLogger("pyhanko.sign.validation").setLevel(logging.CRITICAL)
+
+
+# Caracteres que caben en una línea del sello; un nombre más largo pasa a la línea siguiente.
+ANCHO_NOMBRE = 28
+
+
+def nombre_en_lineas(nombre: str) -> str:
+    """Parte el nombre del titular por palabras para que no se corte en el recuadro."""
+    return "\n".join(textwrap.wrap(nombre, ANCHO_NOMBRE)) or nombre
 
 
 def con_campos(pdf: bytes, espacios: list[Espacio]) -> bytes:
@@ -50,7 +60,9 @@ def firmar(pdf: bytes, campo: str, p12: bytes, contrasena: str, url: str, motivo
         raise FirmaInvalida("La contraseña no coincide con la firma electrónica.")
     metadatos = signers.PdfSignatureMetadata(field_name=campo, reason=motivo, location=ubicacion)
     firmador = signers.PdfSigner(metadatos, signer=firmante, stamp_style=ESTILO if visible else SIN_SELLO)
-    salida = firmador.sign_pdf(IncrementalPdfFileWriter(io.BytesIO(pdf)), appearance_text_params={"url": url} if visible else None)
+    nombre = firmante.signing_cert.subject.native.get("common_name") or firmante.signing_cert.subject.human_friendly
+    parametros = {"url": url, "firmante": nombre_en_lineas(nombre)} if visible else None
+    salida = firmador.sign_pdf(IncrementalPdfFileWriter(io.BytesIO(pdf)), appearance_text_params=parametros)
     return salida.getvalue()
 
 
