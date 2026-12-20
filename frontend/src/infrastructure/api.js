@@ -86,13 +86,19 @@ async function binary(path) {
 export const api = {
   subscribeChanges,
   usage: () => request("/reports/usage"),
-  equipmentTeachers: () => request("/equipment/teachers"),
+  equipmentResponsibles: () => request("/equipment/responsibles"),
+  equipmentCategories: () => request("/equipment/categories"),
   labs: () => request("/labs"),
   lab: (id) => request(`/labs/${id}`),
   createLab: (lab) =>
     request("/labs", { method: "POST", body: JSON.stringify(lab) }),
   updateLab: ({ id, ...lab }) =>
     request(`/labs/${id}`, { method: "PUT", body: JSON.stringify(lab) }),
+  setLabActive: (id, active) =>
+    request(`/labs/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ active }),
+    }),
   deleteLab: (id) => request(`/labs/${id}`, { method: "DELETE" }),
   placeEquipment: (labId, seat) =>
     request(`/labs/${labId}/seats`, {

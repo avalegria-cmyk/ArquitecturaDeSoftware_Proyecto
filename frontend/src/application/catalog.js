@@ -2,7 +2,7 @@ export function filterEquipment(items, search, category, status) {
   const term = search.trim().toLocaleLowerCase("es");
   return items.filter(
     (item) =>
-      `${item.name} ${item.code} ${item.category} ${item.location}`
+      `${item.name} ${item.code} ${item.universityCode ?? ""} ${item.serialNumber ?? ""} ${item.category} ${item.location}`
         .toLocaleLowerCase("es")
         .includes(term) &&
       (!category || item.category === category) &&

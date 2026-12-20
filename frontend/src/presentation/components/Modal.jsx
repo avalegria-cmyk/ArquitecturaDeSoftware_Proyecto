@@ -7,6 +7,7 @@ export function Modal({
   onClose,
   busy = false,
   wide = false,
+  narrow = false,
   children,
 }) {
   const ref = useRef(null);
@@ -18,7 +19,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={`form-dialog ${wide ? "form-dialog-wide" : ""}`}
+      className={`form-dialog ${wide ? "form-dialog-wide" : ""}${narrow ? "form-dialog-narrow" : ""}`}
       aria-labelledby="form-dialog-title"
       onCancel={(event) => {
         event.preventDefault();

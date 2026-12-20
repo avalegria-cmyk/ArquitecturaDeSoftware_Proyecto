@@ -18,9 +18,9 @@ export const actions = {
   },
   responsable: {
     label: "Cambiar responsable",
-    title: "Cambiar docente responsable",
-    hint: "El docente elegido queda a cargo de todos los equipos seleccionados.",
-    reason: "Ej.: cambio de docente de la asignatura",
+    title: "Cambiar responsable",
+    hint: "El jefe o técnico de laboratorio elegido queda a cargo de todos los equipos seleccionados.",
+    reason: "Ej.: cambio de técnico del laboratorio",
   },
   baja: {
     label: "Dar de baja",
@@ -36,7 +36,7 @@ export function ActionDialog({ api, action, lab, equipment, onClose, onDone }) {
   const [labId, setLabId] = useState("");
   const [responsibleId, setResponsibleId] = useState("");
   const [labs, setLabs] = useState([]);
-  const [teachers, setTeachers] = useState([]);
+  const [responsibles, setResponsibles] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -47,8 +47,8 @@ export function ActionDialog({ api, action, lab, equipment, onClose, onDone }) {
         ? api.labs().then((r) => active && setLabs(r.labs))
         : action === "responsable"
           ? api
-              .equipmentTeachers()
-              .then((r) => active && setTeachers(r.teachers))
+              .equipmentResponsibles()
+              .then((r) => active && setResponsibles(r.responsibles))
           : null;
     load?.catch((e) => active && setError(e.message));
     return () => {
@@ -56,7 +56,9 @@ export function ActionDialog({ api, action, lab, equipment, onClose, onDone }) {
     };
   }, [api, action]);
 
-  const destinations = labs.filter((l) => l.id !== lab?.id);
+  const destinations = labs.filter(
+    (l) => l.id !== lab?.id && l.active !== false,
+  );
 
   async function submit(event) {
     event.preventDefault();
@@ -137,16 +139,19 @@ export function ActionDialog({ api, action, lab, equipment, onClose, onDone }) {
           )}
           {action === "responsable" && (
             <label>
-              Nuevo docente responsable
+              Nuevo responsable
               <select
                 value={responsibleId}
                 onChange={(e) => setResponsibleId(e.target.value)}
                 required
               >
-                <option value="">Selecciona el docente</option>
-                {teachers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
+                <option value="">Selecciona al jefe o técnico</option>
+                {responsibles.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name} ·{" "}
+                    {r.role === "administrador"
+                      ? "Jefe de laboratorio"
+                      : "Técnico de laboratorio"}
                   </option>
                 ))}
               </select>
