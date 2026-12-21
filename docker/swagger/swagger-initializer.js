@@ -11,6 +11,7 @@ window.onload = () => {
       { url: 'specs/mantenimiento.yaml', name: '5. Mantenimiento (Bun)' },
       { url: 'specs/reportes.yaml', name: '6. Reportes (FastAPI)' },
       { url: 'specs/notificaciones.yaml', name: '7. Notificaciones (Go)' },
+      { url: 'specs/documentos.yaml', name: '8. Documentos y firma electrónica (FastAPI)' },
     ],
     'urls.primaryName': '1. Identidad (PHP)',
     dom_id: '#swagger-ui',

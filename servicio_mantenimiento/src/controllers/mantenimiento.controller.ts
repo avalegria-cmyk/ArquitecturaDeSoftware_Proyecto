@@ -1,3 +1,4 @@
+import { Danos } from "../models/dano.model";
 import { Revisiones } from "../models/revision.model";
 import { Catalogo, Prestamos } from "../services/clientes";
 import { publicar } from "../services/eventos";
@@ -75,6 +76,8 @@ export async function completar(usuario: Usuario, datos: unknown) {
     Revisiones.eliminar(id);
     throw error;
   }
+  // Los reportes de daño que llevaron el equipo a mantenimiento quedan resueltos con esta revisión.
+  Danos.resolverPorRevision(equipo.id, id, usuario.name, iso(new Date()));
   publicar(`equipment.maintenance.completed:${id}`, usuario.id);
   return { message: "Revisión registrada. Equipo disponible." };
 }

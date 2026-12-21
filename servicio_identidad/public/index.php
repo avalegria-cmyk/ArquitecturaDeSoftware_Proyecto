@@ -26,6 +26,7 @@ try {
     // Rutas internas
     if ($method === 'GET' && $path === '/internal/verify') $app['internal']->verify($token);
     if ($method === 'GET' && $path === '/internal/teachers') $app['internal']->teachers();
+    if ($method === 'GET' && $path === '/internal/staff') $app['internal']->staff();
     if ($method === 'GET' && preg_match('#^/internal/users/([1-9][0-9]*)$#', $path, $matches)) $app['internal']->user((int)$matches[1]);
     // API v1 (a través del gateway). La sesión es un recurso: se crea al iniciar y se elimina al salir.
     if ($method === 'POST' && $path === '/api/v1/auth/session') $app['auth']->login($input);

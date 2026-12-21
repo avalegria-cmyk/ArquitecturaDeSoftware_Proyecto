@@ -13,7 +13,7 @@ const (
 )
 
 // Solo los cambios de datos se avisan al navegador; los inicios de sesión (auth.*) no.
-var claves = []string{"equipment.#", "reservation.#", "loan.#", "maintenance.#"}
+var claves = []string{"equipment.#", "reservation.#", "loan.#", "maintenance.#", "document.#"}
 
 // consumir escucha la cola de RabbitMQ y avisa a los navegadores por SSE.
 // Si el broker se cae, vuelve a conectarse cada 3 segundos.

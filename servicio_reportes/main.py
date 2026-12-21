@@ -8,6 +8,8 @@ from fastapi.responses import JSONResponse
 from config.database import crear_tablas
 from seguridad import solo_interno
 from services.mensajeria import consumir
+from services.vida_util import vigilar
+import models.alerta  # noqa: F401  (tabla lifespan_alerts)
 from esquema_graphql.esquema import router as graphql_router
 from router.interno_router import router as interno_router
 from router.reporte_router import router as reporte_router
@@ -17,8 +19,10 @@ from router.reporte_router import router as reporte_router
 async def ciclo_de_vida(_: FastAPI):
     crear_tablas()
     consumidor = asyncio.create_task(consumir())
+    vida_util = asyncio.create_task(vigilar())
     yield
     consumidor.cancel()
+    vida_util.cancel()
 
 
 app = FastAPI(title="Servicio Reportes", version="1.0.0",

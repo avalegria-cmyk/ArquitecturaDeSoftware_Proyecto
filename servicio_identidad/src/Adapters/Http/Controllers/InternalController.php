@@ -13,6 +13,7 @@ final readonly class InternalController
         Response::json(['user'=>$this->currentUser->execute($token)->publicData()]);
     }
     public function teachers(): never { Response::json(['teachers'=>$this->users->teachers()]); }
+    public function staff(): never { Response::json(['staff'=>$this->users->staff()]); }
     public function user(int $id): never
     {
         $user = $this->users->findById($id);

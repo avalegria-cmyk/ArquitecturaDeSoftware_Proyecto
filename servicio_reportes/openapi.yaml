@@ -35,6 +35,151 @@ paths:
         '403': { $ref: '#/components/responses/Prohibido' }
         '422': { $ref: '#/components/responses/Invalido' }
         '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/reports/usage:
+    get:
+      tags: [Reportes]
+      summary: Horas de uso y vida útil de cada equipo
+      description: |
+        Desde la fecha de ingreso, cada día de lunes a viernes (feriados incluidos) suma la jornada de 07:00 a 16:00 (9 h).
+        Los préstamos suman solo las horas que caen fuera de esa jornada. La vida útil es de 5 años: el límite son
+        las horas de jornada de esos 5 años. Desde el 90 % el equipo queda «por_cumplir» y al 100 % «cumplida»;
+        una revisión diaria publica el evento `equipment.lifespan` para avisar a los navegadores.
+      parameters:
+        - $ref: '#/components/parameters/Equipo'
+      responses:
+        '200':
+          description: Horas por equipo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipment:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        code: { type: string }
+                        name: { type: string }
+                        entryDate: { type: string, format: date }
+                        usefulLifeEnds: { type: string, format: date }
+                        custodyHours: { type: number }
+                        loanHoursOutsideSchedule: { type: number }
+                        totalHours: { type: number }
+                        limitHours: { type: integer }
+                        remainingHours: { type: number }
+                        percentUsed: { type: number }
+                        lifeStatus: { type: string, enum: [vigente, por_cumplir, cumplida] }
+                        loans: { type: integer }
+                  rules: { type: object }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/reports/stats:
+    get:
+      tags: [Reportes]
+      summary: Estadísticas de uno o varios equipos, o de un laboratorio (Dashboard)
+      description: |
+        Sin filtros: todos los equipos activos. Con `equipmentIds`: los equipos elegidos. Con `labId`: los equipos
+        de ese laboratorio. Incluye horas de uso y vida útil, préstamos y sus horas, revisiones, reportes de daño y los
+        préstamos de los últimos 6 meses.
+      parameters:
+        - { name: equipmentIds, in: query, schema: { type: string, example: '1,2,5' } }
+        - { name: labId, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Estadísticas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totals:
+                    type: object
+                    properties:
+                      equipment: { type: integer }
+                      totalHours: { type: number }
+                      loanHours: { type: number }
+                      loans: { type: integer }
+                      activeLoans: { type: integer }
+                      reviews: { type: integer }
+                      damageReports: { type: integer }
+                      pendingDamageReports: { type: integer }
+                      averagePercentUsed: { type: [number, 'null'] }
+                  byStatus: { type: object, additionalProperties: { type: integer } }
+                  byLife:
+                    type: object
+                    properties:
+                      vigente: { type: integer }
+                      por_cumplir: { type: integer }
+                      cumplida: { type: integer }
+                  monthlyLoans:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        month: { type: string, example: 2026-12 }
+                        loans: { type: integer }
+                        hours: { type: number }
+                  equipment: { type: array, items: { type: object } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/reports/equipment/{id}/history:
+    get:
+      tags: [Reportes]
+      summary: Trazabilidad completa de un equipo (jefe y técnico de laboratorio)
+      description: |
+        Une en una línea de tiempo, de lo más reciente a lo más antiguo: el ingreso al inventario (Catálogo), las acciones
+        en lote con su acta (Catálogo + Documentos), los préstamos con su solicitud firmada (Préstamos + Reservas + Documentos),
+        las revisiones y los reportes de daño de docentes y estudiantes (Mantenimiento).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Historial del equipo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipment: { type: object }
+                  summary:
+                    type: object
+                    properties:
+                      loans: { type: integer }
+                      reviews: { type: integer }
+                      damageReports: { type: integer }
+                      pendingDamageReports: { type: integer }
+                      actions: { type: integer }
+                      documents: { type: integer }
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind: { type: string, enum: [ingreso, mantenimiento, traslado, responsable, baja, prestamo, devolucion, revision, dano] }
+                        at: { type: string }
+                        title: { type: string }
+                        actor: { type: [string, 'null'] }
+                        detail: { type: string }
+                        status: { type: string, description: Solo en los reportes de daño }
+                        photoUrl: { type: [string, 'null'] }
+                        document:
+                          type: [object, 'null']
+                          properties:
+                            id: { type: integer }
+                            folio: { type: string, example: ATR-2026-00001 }
+                            title: { type: string }
+                            status: { type: string, enum: [pendiente, firmado] }
+                            verificationUrl: { type: string }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { description: El equipo no existe, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { $ref: '#/components/responses/NoDisponible' }
   /api/v1/reports/excel:
     get:
       tags: [Reportes]

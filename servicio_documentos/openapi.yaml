@@ -1,0 +1,394 @@
+openapi: 3.1.0
+info:
+  title: UniEquipos · Documentos y firma electrónica
+  version: 1.0.0
+  description: |
+    Microservicio de **Documentos** (Python FastAPI + pyHanko + PostgreSQL `documentos_db`).
+
+    - Cada usuario carga en su perfil su firma electrónica (`.p12`). La contraseña solo se usa para
+      validar el archivo y **nunca se guarda**; el archivo se guarda cifrado con una clave del servidor.
+    - El técnico de laboratorio genera la **Solicitud aprobada de préstamo** (PDF con folio, huella SHA-256
+      y código QR) cuando la reserva ya fue aprobada en sus tres etapas.
+    - Al final del PDF hay dos espacios de firma: a la izquierda quien elabora (técnico) y a la derecha el
+      jefe de laboratorio. Cada uno selecciona su espacio y escribe la contraseña de su firma; si no
+      coincide, no se firma. Las firmas son PAdES incrementales, con QR y «Firmado electrónicamente por».
+    - Cualquier persona puede comprobar el documento en la página de verificación a la que lleva el QR.
+servers:
+  - url: /
+    description: API Gateway a través del frontend (http://localhost:8088)
+  - url: http://localhost:3000
+    description: API Gateway directo
+tags:
+  - name: Firma electrónica
+  - name: Documentos
+  - name: Verificación
+security:
+  - cookieSesion: []
+paths:
+  /api/v1/signatures/me:
+    get:
+      tags: [Firma electrónica]
+      summary: Firma electrónica cargada por el usuario
+      responses:
+        '200':
+          description: Datos del certificado (o null si no hay firma cargada)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  signature: { oneOf: [{ $ref: '#/components/schemas/Firma' }, { type: 'null' }] }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+    put:
+      tags: [Firma electrónica]
+      summary: Cargar o reemplazar la firma (.p12)
+      description: La contraseña solo se usa en memoria para validar el archivo (que abra, titular y vigencia).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, password]
+              properties:
+                file: { type: string, format: binary, description: Archivo .p12 o .pfx (máximo 64 KB) }
+                password: { type: string, format: password }
+                visible: { type: boolean, default: true, description: Mostrar el sello de la firma en el recuadro }
+      responses:
+        '200':
+          description: Firma cargada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  signature: { $ref: '#/components/schemas/Firma' }
+                  message: { type: string }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '422': { $ref: '#/components/responses/Invalido' }
+    delete:
+      tags: [Firma electrónica]
+      summary: Eliminar la firma cargada
+      responses:
+        '200': { $ref: '#/components/responses/Mensaje' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /api/v1/documents:
+    get:
+      tags: [Documentos]
+      summary: Documentos generados (técnico y jefe de laboratorio)
+      responses:
+        '200':
+          description: Lista de documentos, el más reciente primero
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  documents: { type: array, items: { $ref: '#/components/schemas/Documento' } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+    post:
+      tags: [Documentos]
+      summary: Generar un documento firmable
+      description: |
+        - Con `reservationId`: solicitud aprobada de préstamo (solo el técnico de laboratorio).
+        - Con `movementId`: acta de una acción en lote de Catálogo (mantenimiento, traslado, cambio de
+          responsable o baja). La genera quien hizo la acción y firma a la izquierda; aprueba el otro rol
+          (si la elaboró el jefe, el técnico; si la elaboró el técnico, el jefe).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  required: [reservationId]
+                  properties:
+                    reservationId: { type: integer, minimum: 1 }
+                - type: object
+                  required: [movementId]
+                  properties:
+                    movementId: { type: integer, minimum: 1 }
+            examples:
+              solicitud: { value: { reservationId: 12 } }
+              acta: { value: { movementId: 4 } }
+      responses:
+        '201':
+          description: Documento generado con sus espacios de firma vacíos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  document: { $ref: '#/components/schemas/Documento' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/documents/movements:
+    get:
+      tags: [Documentos]
+      summary: Acciones en lote del usuario que todavía no tienen acta
+      responses:
+        '200':
+          description: Acciones sin acta
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  movements:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        action: { type: string, enum: [mantenimiento, traslado, responsable, baja] }
+                        reason: { type: string }
+                        at: { type: string, format: date-time }
+                        equipment: { type: string, description: Códigos separados por coma }
+                        count: { type: integer }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/documents/requests:
+    get:
+      tags: [Documentos]
+      summary: Solicitudes aceptadas que todavía no tienen documento
+      responses:
+        '200':
+          description: Solicitudes disponibles
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        requester: { type: string }
+                        teacher: { type: string }
+                        equipment: { type: string }
+                        startsAt: { type: string, format: date-time }
+                        endsAt: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/documents/{id}:
+    get:
+      tags: [Documentos]
+      summary: Detalle de un documento
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Documento
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  document: { $ref: '#/components/schemas/Documento' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /api/v1/documents/{id}/pdf:
+    get:
+      tags: [Documentos]
+      summary: PDF vigente del documento (con las firmas que ya tenga)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Archivo PDF
+          headers:
+            X-Document-Sha256: { schema: { type: string }, description: Huella SHA-256 del archivo }
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+  /api/v1/documents/{id}/signatures:
+    post:
+      tags: [Documentos]
+      summary: Firmar en un espacio del documento
+      description: |
+        `elaborado` lo firma quien generó el documento; `aprobado`, el otro rol (en la solicitud, el jefe;
+        en un acta, el jefe o el técnico según quién la elaboró) y solo después. Quien elaboró el documento
+        no puede aprobarlo (403). Con `visible: false` el PDF queda firmado (PAdES) y verificable, pero el recuadro no muestra
+        el sello con el QR. La contraseña se usa en memoria y nunca se guarda. Después de 5 contraseñas
+        incorrectas en 10 minutos se bloquea la firma por 10 minutos (429).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [space, password]
+              properties:
+                space: { type: string, enum: [elaborado, aprobado] }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Documento firmado
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  document: { $ref: '#/components/schemas/Documento' }
+                  message: { type: string }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '429': { $ref: '#/components/responses/Limite' }
+  /api/v1/verification/{folio}:
+    get:
+      tags: [Verificación]
+      summary: Página pública de verificación (sin sesión)
+      security: []
+      parameters:
+        - name: folio
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[A-Z]{3}-\d{4}-\d{5}$', example: SAP-2026-00001 }
+        - name: format
+          in: query
+          required: false
+          description: Con `json` devuelve el resultado en JSON en lugar de la página HTML
+          schema: { type: string, enum: [json] }
+      responses:
+        '200':
+          description: Estado del documento, huella SHA-256 e integridad de cada firma
+          content:
+            text/html: { schema: { type: string } }
+            application/json:
+              schema:
+                type: object
+                properties:
+                  folio: { type: string }
+                  title: { type: string }
+                  status: { type: string, enum: [pendiente, firmado] }
+                  sha256: { type: string }
+                  signatures:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        space: { type: string }
+                        signedBy: { type: [string, 'null'] }
+                        certificateHolder: { type: [string, 'null'] }
+                        intact: { type: [boolean, 'null'] }
+        '404': { description: No existe un documento con ese folio }
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: uni_session
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+  schemas:
+    Firma:
+      type: object
+      properties:
+        holder: { type: string, description: Titular del certificado }
+        idNumber: { type: [string, 'null'], description: Cédula (serialNumber del certificado) }
+        issuer: { type: string }
+        serial: { type: string }
+        validFrom: { type: string, format: date-time }
+        validUntil: { type: string, format: date-time }
+        uploadedAt: { type: string, format: date-time }
+        expired: { type: boolean }
+    Espacio:
+      type: object
+      properties:
+        name: { type: string, enum: [elaborado, aprobado] }
+        label: { type: string, example: 'Aprobado por: Jefe de laboratorio' }
+        role: { type: string }
+        roleLabel: { type: string }
+        order: { type: integer }
+        page: { type: integer, description: Página del PDF (desde 0) }
+        box:
+          type: array
+          description: Rectángulo en puntos PDF (x1, y1, x2, y2), origen abajo a la izquierda
+          items: { type: number }
+        signedBy: { type: [string, 'null'] }
+        certificateHolder: { type: [string, 'null'] }
+        signedAt: { type: [string, 'null'], format: date-time }
+        visible: { type: [boolean, 'null'], description: El sello se ve en el PDF (null si aún no se firma) }
+        canSign: { type: boolean, description: El usuario actual puede firmar en este espacio ahora }
+    Documento:
+      type: object
+      properties:
+        id: { type: integer }
+        folio: { type: string, example: SAP-2026-00001 }
+        type: { type: string, enum: [solicitud_prestamo, acta_mantenimiento, acta_traslado, acta_responsable, informe_baja] }
+        title: { type: string }
+        reservationId: { type: [integer, 'null'], description: Solo en la solicitud de préstamo }
+        movementId: { type: [integer, 'null'], description: Solo en las actas }
+        status: { type: string, enum: [pendiente, firmado] }
+        sha256: { type: string }
+        createdBy: { type: object, properties: { id: { type: integer }, name: { type: string } } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        verificationUrl: { type: string }
+        spaces: { type: array, items: { $ref: '#/components/schemas/Espacio' } }
+        canSign: { type: boolean }
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+  responses:
+    Mensaje:
+      description: Operación realizada
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoAutorizado:
+      description: Sin sesión válida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Prohibido:
+      description: El rol no tiene permiso
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoEncontrado:
+      description: No existe
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflicto:
+      description: Estado que no permite la operación (ya firmado, falta la firma anterior, sin firma cargada)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Invalido:
+      description: Datos no válidos o contraseña de la firma incorrecta
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Limite:
+      description: Demasiados intentos con una contraseña incorrecta
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoDisponible:
+      description: Un servicio necesario no responde
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
