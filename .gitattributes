@@ -1,0 +1,15 @@
+# Normaliza los saltos de línea en el repositorio.
+* text=auto
+
+# Lo que se ejecuta o se lee dentro de los contenedores Linux debe quedar con saltos LF,
+# aunque el proyecto se clone en Windows (si no, los scripts de inicio de las bases fallan).
+*.sh text eol=lf
+*.sql text eol=lf
+*.conf text eol=lf
+Dockerfile text eol=lf
+docker/** text eol=lf
+
+# Archivos binarios
+*.jpg binary
+*.png binary
+*.xlsx binary

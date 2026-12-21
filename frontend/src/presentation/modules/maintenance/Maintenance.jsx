@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { Wrench, Info, LoaderCircle, Image } from "lucide-react";
 import { useRealtimeRevision } from "../../components/RealtimeContext.jsx";
 import { MaintenanceReviewDialog } from "./MaintenanceReviewDialog.jsx";
+import { DamageReports } from "./DamageReports.jsx";
 
 import { formatCampusDate } from "../../../application/reservations.js";
 export function Maintenance({ api }) {
   const revision = useRealtimeRevision();
   const [history, setHistory] = useState([]);
+  const [damage, setDamage] = useState([]);
   const [localRevision, setLocalRevision] = useState(0);
   const [notice, setNotice] = useState("");
   const [items, setItems] = useState([]),
@@ -15,11 +17,16 @@ export function Maintenance({ api }) {
   const [selectedId, setSelectedId] = useState(null);
   useEffect(() => {
     let active = true;
-    Promise.all([api.maintenance(), api.maintenanceReviews()])
-      .then(([result, reviews]) => {
+    Promise.all([
+      api.maintenance(),
+      api.maintenanceReviews(),
+      api.damageReports(),
+    ])
+      .then(([result, reviews, reports]) => {
         if (active) {
           setItems(result.equipment);
           setHistory(reviews.reviews);
+          setDamage(reports.reports);
           setError("");
         }
       })
@@ -121,6 +128,12 @@ export function Maintenance({ api }) {
           {notice}
         </div>
       )}
+      <DamageReports
+        api={api}
+        reports={damage}
+        onNotice={setNotice}
+        onChanged={() => setLocalRevision((n) => n + 1)}
+      />
       <section className="reservation-history">
         <div className="history-heading">
           <div>

@@ -140,7 +140,9 @@ export function Login({ onLogin, demo }) {
             <p>
               ¿Necesitas acceso?
               <br />
-              <span>Solicítalo al encargado de equipos de tu institución.</span>
+              <span>
+                Solicítalo al técnico de laboratorio de tu institución.
+              </span>
             </p>
           </div>
           <footer>

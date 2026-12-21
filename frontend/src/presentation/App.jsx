@@ -1,5 +1,12 @@
 import { RealtimeContext } from "./components/RealtimeContext.jsx";
-import { useEffect, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   LayoutDashboard,
   Boxes,
@@ -18,9 +25,14 @@ import {
   LoaderCircle,
   Construction,
   ClipboardCheck,
+  FileSignature,
+  Building2,
 } from "lucide-react";
 import { roles, modulesFor } from "../domain/roles.js";
 import { Brand } from "./components/Brand.jsx";
+import { ApprovalAlert } from "./components/ApprovalAlert.jsx";
+import { newArrivals, pendingDecisions } from "../application/approvals.js";
+import { playChime, prepareChime } from "../infrastructure/chime.js";
 import { Login } from "./modules/account/Login.jsx";
 import { Dashboard } from "./modules/dashboard/Dashboard.jsx";
 import { Catalog, EquipmentDetail } from "./modules/catalog/Catalog.jsx";
@@ -30,14 +42,23 @@ import { Maintenance } from "./modules/maintenance/Maintenance.jsx";
 import { Profile } from "./modules/account/Profile.jsx";
 import { Users as UsersPage } from "./modules/account/Users.jsx";
 import { Reports } from "./modules/reports/Reports.jsx";
+import { Labs } from "./modules/labs/Labs.jsx";
+// pdf.js es pesado: la página de documentos se descarga solo cuando se abre.
+const Documents = lazy(() =>
+  import("./modules/documents/Documents.jsx").then((m) => ({
+    default: m.Documents,
+  })),
+);
 const nav = {
   inicio: ["Inicio", LayoutDashboard],
   equipos: ["Catálogo de equipos", Boxes],
+  laboratorios: ["Laboratorios", Building2],
   reservas: ["Reservas", CalendarDays],
   aprobaciones: ["Aprobaciones", ClipboardCheck],
   prestamos: ["Préstamos", ArrowLeftRight],
   mantenimiento: ["Mantenimiento", Wrench],
   reportes: ["Reportes", ChartNoAxesCombined],
+  documentos: ["Documentos", FileSignature],
   usuarios: ["Usuarios", Users],
   perfil: ["Mi perfil", UserRound],
 };
@@ -45,11 +66,13 @@ const pending = {};
 const pagePaths = {
   inicio: "/",
   equipos: "/equipos",
+  laboratorios: "/laboratorios",
   reservas: "/reservas",
   aprobaciones: "/aprobaciones",
   prestamos: "/prestamos",
   mantenimiento: "/mantenimiento",
   reportes: "/reportes",
+  documentos: "/documentos",
   usuarios: "/usuarios",
   perfil: "/perfil",
 };
@@ -140,6 +163,40 @@ export function App({ api, demo }) {
       setLiveStatus,
     );
   }, [api, user?.id]);
+  // Aviso con sonido cuando llega una solicitud que espera mi decisión.
+  const knownApprovals = useRef(null);
+  const [pendingApprovals, setPendingApprovals] = useState(0);
+  const [approvalAlert, setApprovalAlert] = useState(null);
+  const closeApprovalAlert = useCallback(() => setApprovalAlert(null), []);
+  useEffect(() => prepareChime(), []);
+  useEffect(() => {
+    knownApprovals.current = null;
+    setPendingApprovals(0);
+    setApprovalAlert(null);
+  }, [user?.id]);
+  useEffect(() => {
+    if (!user || !modulesFor(user.role).includes("aprobaciones")) return;
+    let active = true;
+    api
+      .approvals()
+      .then(({ reservations }) => {
+        if (!active) return;
+        const pending = pendingDecisions(reservations);
+        const arrivals = newArrivals(knownApprovals.current, pending);
+        knownApprovals.current = new Set(pending.map((r) => r.id));
+        setPendingApprovals(pending.length);
+        if (arrivals.length) {
+          playChime();
+          setApprovalAlert(arrivals);
+        }
+      })
+      .catch(() => {
+        // El aviso es un extra: si falla, la página de aprobaciones sigue igual.
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, user?.id, user?.role, liveRevision]);
   useEffect(() => {
     if (!user) return;
     let active = true;
@@ -276,6 +333,14 @@ export function App({ api, demo }) {
               >
                 <Icon size={19} />
                 <span>{label}</span>
+                {k === "aprobaciones" && pendingApprovals > 0 && (
+                  <span
+                    className="nav-count"
+                    aria-label={`${pendingApprovals} por aprobar`}
+                  >
+                    {pendingApprovals}
+                  </span>
+                )}
                 {pending[k] && (
                   <i className="pending-dot" title="Próxima etapa" />
                 )}
@@ -351,6 +416,16 @@ export function App({ api, demo }) {
         </header>
         <main>
           <RealtimeContext.Provider value={liveRevision}>
+            {approvalAlert && (
+              <ApprovalAlert
+                arrivals={approvalAlert}
+                onOpen={() => {
+                  setApprovalAlert(null);
+                  navigate("aprobaciones");
+                }}
+                onClose={closeApprovalAlert}
+              />
+            )}
             {liveStatus === "reconnecting" && (
               <div className="form-hint" role="status">
                 Reconectando…
@@ -380,6 +455,7 @@ export function App({ api, demo }) {
               <>
                 {safePage === "inicio" && (
                   <Dashboard
+                    api={api}
                     user={user}
                     items={items}
                     onNavigate={navigate}
@@ -424,6 +500,16 @@ export function App({ api, demo }) {
                 )}
                 {safePage === "mantenimiento" && <Maintenance api={api} />}
                 {safePage === "reportes" && <Reports api={api} />}
+                {safePage === "laboratorios" && (
+                  <Labs api={api} user={user} onNavigate={navigate} />
+                )}
+                {safePage === "documentos" && (
+                  <Suspense
+                    fallback={<p className="form-hint">Cargando documentos…</p>}
+                  >
+                    <Documents api={api} user={user} />
+                  </Suspense>
+                )}
                 {pending[safePage] && (
                   <>
                     <div className="page-heading">
@@ -473,6 +559,8 @@ export function App({ api, demo }) {
             : null
         }
         onClose={() => setSelected(null)}
+        api={api}
+        user={user}
       />
     </div>
   );

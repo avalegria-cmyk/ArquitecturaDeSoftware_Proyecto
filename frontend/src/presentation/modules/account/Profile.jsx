@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Eye, EyeOff, KeyRound, LoaderCircle } from "lucide-react";
 import { roles } from "../../../domain/roles.js";
+import { SignatureCard } from "./SignatureCard.jsx";
 
 export function Profile({ user, api, onPasswordChanged }) {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -116,6 +117,7 @@ export function Profile({ user, api, onPasswordChanged }) {
             </fieldset>
           </form>
         </section>
+        <SignatureCard api={api} />
       </div>
     </>
   );

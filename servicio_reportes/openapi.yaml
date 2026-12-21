@@ -1,0 +1,330 @@
+openapi: 3.1.0
+info:
+  title: UniEquipos · Reportes
+  version: 1.0.0
+  description: |
+    Microservicio de **Reportes** (Python FastAPI + MySQL `reportes_db`).
+    Historial por equipo y exportación a Excel. Como no hay JOIN entre bases, arma el
+    reporte pidiendo los datos a Catálogo, Préstamos, Reservas y Mantenimiento (composición de APIs).
+    También guarda la bitácora central con los eventos que recibe de RabbitMQ y ofrece la API **GraphQL**.
+    Solo administrador y encargado.
+servers:
+  - url: /
+    description: API Gateway a través del frontend (http://localhost:8088)
+  - url: http://localhost:3000
+    description: API Gateway directo
+tags:
+  - name: Reportes
+  - name: GraphQL
+security:
+  - cookieSesion: []
+paths:
+  /api/v1/reports:
+    get:
+      tags: [Reportes]
+      summary: Reporte general o de un equipo
+      parameters:
+        - $ref: '#/components/parameters/Equipo'
+      responses:
+        '200':
+          description: Reporte
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Reporte' }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/reports/usage:
+    get:
+      tags: [Reportes]
+      summary: Horas de uso y vida útil de cada equipo
+      description: |
+        Desde la fecha de ingreso, cada día de lunes a viernes (feriados incluidos) suma la jornada de 07:00 a 16:00 (9 h).
+        Los préstamos suman solo las horas que caen fuera de esa jornada. La vida útil es de 5 años: el límite son
+        las horas de jornada de esos 5 años. Desde el 90 % el equipo queda «por_cumplir» y al 100 % «cumplida»;
+        una revisión diaria publica el evento `equipment.lifespan` para avisar a los navegadores.
+      parameters:
+        - $ref: '#/components/parameters/Equipo'
+      responses:
+        '200':
+          description: Horas por equipo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipment:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        code: { type: string }
+                        name: { type: string }
+                        entryDate: { type: string, format: date }
+                        usefulLifeEnds: { type: string, format: date }
+                        custodyHours: { type: number }
+                        loanHoursOutsideSchedule: { type: number }
+                        totalHours: { type: number }
+                        limitHours: { type: integer }
+                        remainingHours: { type: number }
+                        percentUsed: { type: number }
+                        lifeStatus: { type: string, enum: [vigente, por_cumplir, cumplida] }
+                        loans: { type: integer }
+                  rules: { type: object }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/reports/stats:
+    get:
+      tags: [Reportes]
+      summary: Estadísticas de uno o varios equipos, o de un laboratorio (Dashboard)
+      description: |
+        Sin filtros: todos los equipos activos. Con `equipmentIds`: los equipos elegidos. Con `labId`: los equipos
+        de ese laboratorio. Incluye horas de uso y vida útil, préstamos y sus horas, revisiones, reportes de daño y los
+        préstamos de los últimos 6 meses.
+      parameters:
+        - { name: equipmentIds, in: query, schema: { type: string, example: '1,2,5' } }
+        - { name: labId, in: query, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Estadísticas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totals:
+                    type: object
+                    properties:
+                      equipment: { type: integer }
+                      totalHours: { type: number }
+                      loanHours: { type: number }
+                      loans: { type: integer }
+                      activeLoans: { type: integer }
+                      reviews: { type: integer }
+                      damageReports: { type: integer }
+                      pendingDamageReports: { type: integer }
+                      averagePercentUsed: { type: [number, 'null'] }
+                  byStatus: { type: object, additionalProperties: { type: integer } }
+                  byLife:
+                    type: object
+                    properties:
+                      vigente: { type: integer }
+                      por_cumplir: { type: integer }
+                      cumplida: { type: integer }
+                  monthlyLoans:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        month: { type: string, example: 2026-12 }
+                        loans: { type: integer }
+                        hours: { type: number }
+                  equipment: { type: array, items: { type: object } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/reports/equipment/{id}/history:
+    get:
+      tags: [Reportes]
+      summary: Trazabilidad completa de un equipo (jefe y técnico de laboratorio)
+      description: |
+        Une en una línea de tiempo, de lo más reciente a lo más antiguo: el ingreso al inventario (Catálogo), las acciones
+        en lote con su acta (Catálogo + Documentos), los préstamos con su solicitud firmada (Préstamos + Reservas + Documentos),
+        las revisiones y los reportes de daño de docentes y estudiantes (Mantenimiento).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Historial del equipo
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  equipment: { type: object }
+                  summary:
+                    type: object
+                    properties:
+                      loans: { type: integer }
+                      reviews: { type: integer }
+                      damageReports: { type: integer }
+                      pendingDamageReports: { type: integer }
+                      actions: { type: integer }
+                      documents: { type: integer }
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        kind: { type: string, enum: [ingreso, mantenimiento, traslado, responsable, baja, prestamo, devolucion, revision, dano] }
+                        at: { type: string }
+                        title: { type: string }
+                        actor: { type: [string, 'null'] }
+                        detail: { type: string }
+                        status: { type: string, description: Solo en los reportes de daño }
+                        photoUrl: { type: [string, 'null'] }
+                        document:
+                          type: [object, 'null']
+                          properties:
+                            id: { type: integer }
+                            folio: { type: string, example: ATR-2026-00001 }
+                            title: { type: string }
+                            status: { type: string, enum: [pendiente, firmado] }
+                            verificationUrl: { type: string }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { description: El equipo no existe, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/v1/reports/excel:
+    get:
+      tags: [Reportes]
+      summary: Reporte en Excel
+      description: Libro con las hojas Equipos, Préstamos, Revisiones e Información.
+      parameters:
+        - $ref: '#/components/parameters/Equipo'
+      responses:
+        '200':
+          description: Archivo .xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/Invalido' }
+  /api/v1/graphql:
+    get:
+      tags: [GraphQL]
+      summary: GraphiQL (interfaz para probar consultas)
+      description: Ábrela en el navegador con la sesión iniciada; trae una consulta de ejemplo.
+      responses:
+        '200':
+          description: Página de GraphiQL
+          content:
+            text/html:
+              schema: { type: string }
+    post:
+      tags: [GraphQL]
+      summary: Ejecutar una consulta o mutación GraphQL
+      description: |
+        Un solo endpoint para todo: el cliente pide exactamente los campos que necesita.
+        Las respuestas siempre son 200; los errores vienen en el arreglo `errors`.
+
+        Queries: `equipos(estado)`, `equipo(id)`, `prestamos(soloActivos)`, `bitacora(limite, servicio)`.
+        Mutations: `actualizarEquipo(id, datos)`, `deshabilitarEquipo(id)`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string }
+                variables: { type: object }
+            examples:
+              anidada:
+                summary: Equipo con préstamos, reserva y revisiones
+                value:
+                  query: '{ equipo(id: 1) { codigo nombre totalPrestamos prestamos { estado reserva { referencia docente } } revisiones { fecha revisor } } }'
+              mutacion:
+                summary: Cambiar solo la ubicación de un equipo
+                value:
+                  query: 'mutation Cambiar($id: ID!) { actualizarEquipo(id: $id, datos: { ubicacion: "Laboratorio 2" }) { codigo ubicacion } }'
+                  variables: { id: 3 }
+      responses:
+        '200':
+          description: Resultado (`data`) y errores (`errors`), si los hay
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: [object, 'null'] }
+                  errors:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        message: { type: string }
+                        path: { type: array, items: { type: string } }
+        '401': { $ref: '#/components/responses/NoAutorizado' }
+components:
+  securitySchemes:
+    cookieSesion:
+      type: apiKey
+      in: cookie
+      name: uni_session
+  parameters:
+    Equipo:
+      name: equipmentId
+      in: query
+      required: false
+      description: Sin este parámetro, el reporte incluye todos los equipos
+      schema: { type: integer, minimum: 1 }
+  schemas:
+    Reporte:
+      type: object
+      properties:
+        equipment:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              code: { type: string }
+              name: { type: string }
+              status: { type: string }
+              totalLoans: { type: integer }
+              activeLoans: { type: integer }
+              totalReviews: { type: integer }
+        loans:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              code: { type: string }
+              reservationId: { type: integer }
+              requester: { type: string }
+              email: { type: string }
+              teacher: { type: string }
+              purpose: { type: string }
+              reservedStart: { type: string, format: date-time }
+              reservedEnd: { type: string, format: date-time }
+              startedAt: { type: string, format: date-time }
+              returnedAt: { type: [string, 'null'], format: date-time }
+              state: { type: string, enum: [Devuelto, En uso, En uso · atrasado] }
+        reviews:
+          type: array
+          items: { type: object }
+        generatedAt: { type: string, format: date-time }
+    Error:
+      type: object
+      properties:
+        message: { type: string }
+  responses:
+    NoAutorizado:
+      description: Sin sesión válida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Prohibido:
+      description: Solo administrador y encargado
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Invalido:
+      description: Equipo no válido o inexistente
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NoDisponible:
+      description: Algún servicio consultado no respondió
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
